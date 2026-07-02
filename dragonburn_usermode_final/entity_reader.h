@@ -136,6 +136,7 @@ struct FrameState {
     uintptr_t entity_list = 0;
     std::string map_name;
     float map_scale = 5.0f;
+    int local_player_index = -1;
 };
 
 // -----------------------------------------------------------------------
@@ -199,6 +200,8 @@ public:
 
         state.local.observer_pawn = g_memory->read<uintptr_t>(state.local.controller + g_offsets.CCSPlayerController.m_hObserverPawn);
 
+        state.local_player_index = -1;
+
         if (state.local.pawn) {
             // --- 1 RPM: bulk-read local pawn snapshot ---
             PawnSnapshot local_snap{};
@@ -254,6 +257,11 @@ public:
                    page_buf + EntityList::ENTRY_STRIDE * (i & EntityList::INDEX_MASK),
                    sizeof(uintptr_t));
             if (!controller) continue;
+
+            if (controller == state.local.controller) {
+                state.local_player_index = i - 1;
+                continue;
+            }
 
             read_player(state, controller, i, screen_w, screen_h);
         }
@@ -422,16 +430,17 @@ private:
                 player.screens[b], player.depths[b]);
 
 
-        const bool is_spotted_ingame = g_memory->read<bool>(pawn
-            + g_offsets.C_CSPlayerPawn.m_entitySpottedState
-            + g_offsets.EntitySpottedState_t.m_bSpotted);
+        const auto spotted_state = g_offsets.C_CSPlayerPawn.m_entitySpottedState;
+        const auto spotted_by_mask_off = spotted_state + g_offsets.EntitySpottedState_t.m_bSpottedByMask;
+        player.bSpottedByMask = snap.get<uint64_t>(spotted_by_mask_off);
+
+        const bool is_spotted_ingame = snap.get<bool>(spotted_state + g_offsets.EntitySpottedState_t.m_bSpotted);
 
         auto now = std::chrono::steady_clock::now();
         if (is_spotted_ingame) {
             last_spotted_time[i] = now;
         }
 
-        // Calculate how much time has passed since they were last spotted
         auto time_since_spotted = std::chrono::duration_cast<std::chrono::milliseconds>(
             now - last_spotted_time[i]).count();
 

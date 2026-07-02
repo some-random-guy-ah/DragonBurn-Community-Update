@@ -56,6 +56,7 @@ struct Offsets {
     } C_EconItemView;
     struct {
         uint32_t m_bSpotted;
+        uint32_t m_bSpottedByMask;
     } EntitySpottedState_t;
 
     struct {
@@ -164,6 +165,7 @@ private:
 
             C_CSPlayerPawn.m_entitySpottedState = cs["C_CSPlayerPawn"]["fields"]["m_entitySpottedState"];
             EntitySpottedState_t.m_bSpotted = cs["EntitySpottedState_t"]["fields"]["m_bSpotted"];
+            EntitySpottedState_t.m_bSpottedByMask = cs["EntitySpottedState_t"]["fields"]["m_bSpottedByMask"];
 
             if (cs.contains("C_PlantedC4") && cs["C_PlantedC4"].contains("fields")) {
                 auto& c4f = cs["C_PlantedC4"]["fields"];

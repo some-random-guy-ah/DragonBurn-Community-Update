@@ -295,6 +295,7 @@ int main() {
             af.screen_w    = g_overlay.width;
             af.screen_h    = g_overlay.height;
             af.is_scoped   = state.local.is_scoped;
+            af.local_player_index = state.local_player_index;
 
             if (state.local.camera.valid)
             {
@@ -321,7 +322,8 @@ int main() {
                 af.targets[i].head_pos   = p.head_world;
                 af.targets[i].neck_pos   = p.neck_world;
                 af.targets[i].chest_pos  = p.chest_world;
-                af.targets[i].pelvis_pos = p.pelvis_world;
+                af.targets[i].pelvis_pos     = p.pelvis_world;
+                af.targets[i].bSpottedByMask = p.bSpottedByMask;
             }
 
             g_aimbot_data.publish(af);

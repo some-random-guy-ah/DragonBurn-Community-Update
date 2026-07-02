@@ -27,9 +27,11 @@ struct AimbotFrame {
         Vec3 neck_pos{};
         Vec3 chest_pos{};
         Vec3 pelvis_pos{};
+        uint64_t bSpottedByMask = 0;
     };
 
     Target targets[64]{};
+    int local_player_index = -1;
 };
 
 // Double-buffer: main loop writes, aimbot reads, no blocking either side

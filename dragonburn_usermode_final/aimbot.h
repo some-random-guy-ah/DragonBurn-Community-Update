@@ -62,12 +62,18 @@ static TriggerbotResult triggerbot_trace_crosshair(
     };
     int num_hitboxes = 4;
 
-    // Iterate through all players
+    bool bvh_valid = g_bvh.valid();
+
     for (int i = 1; i < EntityList::MAX_PLAYERS; i++)
     {
         const auto& t = frame.targets[i];
         if (!t.valid || t.health <= 0) continue;
-        if (t.team == frame.local_team) continue; // Skip teammates
+        if (t.team == frame.local_team) continue;
+
+        if (frame.local_player_index >= 0) {
+            if (!(t.bSpottedByMask & (uint64_t(1) << frame.local_player_index)))
+                continue;
+        }
 
         for (int hb_idx = 0; hb_idx < num_hitboxes; hb_idx++)
         {
@@ -75,32 +81,35 @@ static TriggerbotResult triggerbot_trace_crosshair(
             Vec3 bone_center = t.*(current_hb_info.bone_ptr);
             float radius = current_hb_info.radius;
 
-            // --- Ray-sphere intersection logic (from provided snippet) ---
-            Vec3 oc = eye_pos - bone_center; // Vector from sphere center to ray origin
-            float a = forward.dot(forward); // Should be 1.0 if forward is normalized
+            Vec3 oc = eye_pos - bone_center;
+            float a = forward.dot(forward);
             float b = 2.0f * oc.dot(forward);
             float c = oc.dot(oc) - radius * radius;
             float discriminant = b * b - 4.0f * a * c;
 
-            if (discriminant < 0.0f) continue; // No intersection
+            if (discriminant < 0.0f) continue;
 
             float sqrt_d = std::sqrtf(discriminant);
-            float t_val = (-b - sqrt_d) / (2.0f * a); // First intersection point
+            float t_val = (-b - sqrt_d) / (2.0f * a);
 
-            if (t_val < 0.0f) // If first intersection is behind, try second
+            if (t_val < 0.0f)
             {
                 t_val = (-b + sqrt_d) / (2.0f * a);
             }
 
-            if (t_val < 0.0f || t_val > MAX_RANGE) continue; // Intersection is behind or too far
+            if (t_val < 0.0f || t_val > MAX_RANGE) continue;
 
             Vec3 hit_pos = eye_pos + forward * t_val;
             float dist_sq = (hit_pos - eye_pos).length_sqr();
 
-            if (dist_sq >= result.distance_sq) continue; // Not closer than current best
+            if (dist_sq >= result.distance_sq) continue;
 
-            const auto vis_trace = g_bvh.trace_ray(eye_pos, bone_center);
-            bool visible = !vis_trace.hit || vis_trace.fraction > 0.97f;
+            bool visible = true;
+            if (bvh_valid)
+            {
+                const auto vis_trace = g_bvh.trace_ray(eye_pos, bone_center);
+                visible = !vis_trace.hit || vis_trace.fraction > 0.97f;
+            }
 
             if (visible)
             {
@@ -242,6 +251,7 @@ static void aimbot_tick() {
     float best_fov = fov_limit;
     bool  found = false;
     Vec3  best_aim_point{};
+    bool bvh_valid = g_bvh.valid();
 
     for (int i = 1; i < EntityList::MAX_PLAYERS; i++)
     {
@@ -252,6 +262,11 @@ static void aimbot_tick() {
         if (!t.valid || t.health <= 0)  continue;
         if (t.team == frame.local_team) continue;
 
+        if (frame.local_player_index >= 0) {
+            if (!(t.bSpottedByMask & (uint64_t(1) << frame.local_player_index)))
+                continue;
+        }
+
         for (int b = bone_start; b < bone_start + bone_count; b++)
         {
             Vec3 bone_pos = t.*(bone_list[b]);
@@ -261,9 +276,12 @@ static void aimbot_tick() {
 
             if (fov > best_fov) continue;
 
-            auto trace = g_bvh.trace_ray(eye_pos, bone_pos);
-            if (trace.hit && trace.fraction <= 0.97f)
-                continue;
+            if (bvh_valid)
+            {
+                auto trace = g_bvh.trace_ray(eye_pos, bone_pos);
+                if (trace.hit && trace.fraction <= 0.97f)
+                    continue;
+            }
 
             best_fov       = fov;
             best_aim_point = bone_pos;

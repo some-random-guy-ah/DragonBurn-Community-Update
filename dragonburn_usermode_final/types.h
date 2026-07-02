@@ -116,6 +116,7 @@ struct PlayerVisuals {
     Vec3 pelvis_world{};    // bone 0
     bool is_scoped = false;
     bool has_c4 = false;
+    uint64_t bSpottedByMask = 0;
 };
 
 struct RadarPlayer {

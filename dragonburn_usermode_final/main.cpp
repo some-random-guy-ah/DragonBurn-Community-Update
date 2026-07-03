@@ -296,6 +296,7 @@ int main() {
             af.screen_h    = g_overlay.height;
             af.is_scoped   = state.local.is_scoped;
             af.local_player_index = state.local_player_index;
+            af.local_weapon_def_index = state.local_weapon_def_index;
 
             if (state.local.camera.valid)
             {

@@ -152,6 +152,12 @@ static void triggerbot_tick()
         return; // Don't try to trace/shoot again while button is held down
     }
 
+    // ─── Get frame data ───────────────────────────────
+    AimbotFrame frame = g_aimbot_data.snapshot();
+
+    if (frame.local_pawn == 0 || frame.screen_w == 0) return;
+    if (!frame.camera_valid) return;
+
     // ─── Check trigger key (or always-on mode) ────────
     if (!(GetAsyncKeyState(g_settings.key_triggerbot) & 0x8000) && !g_settings.triggerbot_always_on)
     {
@@ -159,17 +165,15 @@ static void triggerbot_tick()
         return;
     }
 
-    // ─── Get frame data ───────────────────────────────
-    AimbotFrame frame = g_aimbot_data.snapshot();
-
-    if (frame.local_pawn == 0 || frame.screen_w == 0) return;
-    if (!frame.camera_valid) return;
-
     // ─── Scoped-only check ────────────────────────────
     if (g_settings.triggerbot_scoped_only && !frame.is_scoped)
     {
-        g_trigger_waiting = false;
-        return;
+        auto w = frame.local_weapon_def_index;
+        if (!(w == 9 || w == 40))
+        {
+            g_trigger_waiting = false;
+            return;
+        }
     }
 
     Vec3 eye_pos = frame.eye_origin;

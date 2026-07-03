@@ -31,6 +31,7 @@ struct AimbotFrame {
     };
 
     Target targets[64]{};
+    uint16_t local_weapon_def_index = 0;
     int local_player_index = -1;
 };
 

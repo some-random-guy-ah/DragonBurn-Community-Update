@@ -136,6 +136,7 @@ struct FrameState {
     uintptr_t entity_list = 0;
     std::string map_name;
     float map_scale = 5.0f;
+    uint16_t local_weapon_def_index = 0;
     int local_player_index = -1;
 };
 
@@ -264,6 +265,11 @@ public:
             }
 
             read_player(state, controller, i, screen_w, screen_h);
+        }
+
+        if (state.local.pawn && state.entity_list) {
+            char dummy_n[64];
+            read_weapon(state.local.pawn, state.entity_list, dummy_n, sizeof(dummy_n), state.local_weapon_def_index);
         }
 
         return state;

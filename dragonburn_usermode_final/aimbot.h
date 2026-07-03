@@ -169,7 +169,7 @@ static void triggerbot_tick()
     if (g_settings.triggerbot_scoped_only && !frame.is_scoped)
     {
         auto w = frame.local_weapon_def_index;
-        if (!(w == 9 || w == 40))
+        if (w == 9 || w == 40)
         {
             g_trigger_waiting = false;
             return;

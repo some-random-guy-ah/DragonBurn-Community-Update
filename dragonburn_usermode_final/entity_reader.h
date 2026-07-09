@@ -436,11 +436,15 @@ private:
                 player.screens[b], player.depths[b]);
 
 
-        const auto spotted_state = g_offsets.C_CSPlayerPawn.m_entitySpottedState;
-        const auto spotted_by_mask_off = spotted_state + g_offsets.EntitySpottedState_t.m_bSpottedByMask;
-        player.bSpottedByMask = snap.get<uint64_t>(spotted_by_mask_off);
+        player.bSpottedByMask = snap.get<uint64_t>(
+            g_offsets.C_CSPlayerPawn.m_entitySpottedState
+            + g_offsets.EntitySpottedState_t.m_bSpottedByMask);
 
-        const bool is_spotted_ingame = snap.get<bool>(spotted_state + g_offsets.EntitySpottedState_t.m_bSpotted);
+        player.flash_duration = snap.get<float>(g_offsets.C_CSPlayerPawnBase.m_flFlashDuration);
+
+        const bool is_spotted_ingame = snap.get<bool>(
+            g_offsets.C_CSPlayerPawn.m_entitySpottedState
+            + g_offsets.EntitySpottedState_t.m_bSpotted);
 
         auto now = std::chrono::steady_clock::now();
         if (is_spotted_ingame) {

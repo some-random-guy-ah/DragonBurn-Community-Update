@@ -74,8 +74,35 @@ public:
             draw_box(d, x0, y0, x1, y1, box_thick, c, opacity);
 
         if (g_settings.draw_healthbar)
-            draw_healthbar(d, x0, y0, x1, y1, p.health, p.team, font,
+            draw_healthbar(d, x0, y0, x1, y1, p.health, font,
                            g_settings.hp_font_size, opacity);
+
+        if (g_settings.draw_health_text && p.health < 100 && font)
+        {
+            float bw = 3;
+            float bx = x0 - (g_settings.draw_healthbar ? bw + 4 : 2);
+            float bh = y1 - y0;
+            float hp = std::clamp(p.health / 100.0f, 0.0f, 1.0f);
+            float filled = bh * hp;
+
+            char txt[8];
+            snprintf(txt, sizeof(txt), "%d", p.health);
+            ImVec2 ts = font->CalcTextSizeA(g_settings.hp_font_size, FLT_MAX, 0.0f, txt);
+
+            float tx = floorf(bx - ts.x - 3);
+            float ty = floorf((y0 + y1) * 0.5f - ts.y * 0.5f);
+
+            ImU32 outline_col = apply_opacity(float4_to_col(g_settings.hp_text_shadow_color), opacity);
+            ImU32 text_col   = apply_opacity(float4_to_col(g_settings.hp_text_color), opacity);
+
+            if (g_settings.hp_text_shadow) {
+                d->AddText(font, g_settings.hp_font_size, {tx - 1, ty}, outline_col, txt);
+                d->AddText(font, g_settings.hp_font_size, {tx + 1, ty}, outline_col, txt);
+                d->AddText(font, g_settings.hp_font_size, {tx, ty - 1}, outline_col, txt);
+                d->AddText(font, g_settings.hp_font_size, {tx, ty + 1}, outline_col, txt);
+            }
+            d->AddText(font, g_settings.hp_font_size, {tx, ty}, text_col, txt);
+        }
 
         if (g_settings.draw_name && p.name[0] && font)
             draw_name(d, x0, y0, x1, y1, p.name, font, avg_depth, opacity);
@@ -96,6 +123,19 @@ public:
             d->AddText(font, scoped_font_size, {spos.x + 1.f, spos.y + 1.f}, scoped_shadow, "s");
             d->AddText(font, scoped_font_size, spos, scoped_col, "s");
             label_y -= scoped_font_size + 2.f;
+        }
+
+        if (g_settings.show_flashed_esp && p.flash_duration > 0.f && font) {
+            float flash_fs = std::roundf(g_settings.esp_font_atlas_size * 0.75f);
+            ImU32 flash_col = apply_opacity(IM_COL32(255, 255, 255, 255), opacity);
+            ImU32 flash_shadow = apply_opacity(IM_COL32(0, 0, 0, 230), opacity);
+            ImVec2 fpos(x0 - 1.f, label_y - flash_fs - 2.f);
+            d->AddText(font, flash_fs, {fpos.x - 1.f, fpos.y - 1.f}, flash_shadow, "F");
+            d->AddText(font, flash_fs, {fpos.x + 1.f, fpos.y - 1.f}, flash_shadow, "F");
+            d->AddText(font, flash_fs, {fpos.x - 1.f, fpos.y + 1.f}, flash_shadow, "F");
+            d->AddText(font, flash_fs, {fpos.x + 1.f, fpos.y + 1.f}, flash_shadow, "F");
+            d->AddText(font, flash_fs, fpos, flash_col, "F");
+            label_y -= flash_fs + 2.f;
         }
 
         if (p.has_c4 && g_settings.c4_esp_enabled && font) {
@@ -177,7 +217,7 @@ private:
     }
 
     void draw_healthbar(ImDrawList* d, float x0, float y0, float x1, float y1,
-                        int health, int team, ImFont* font, float hp_font_size,
+                        int health, ImFont* font, float hp_font_size,
                         float opacity)
     {
         float bw = 3, bx = x0 - bw - 4, bh = y1 - y0;
@@ -197,31 +237,6 @@ private:
                              apply_opacity(IM_COL32(r, g, 0, 230), opacity));
         }
 
-        if (g_settings.draw_health_text && health < 100 && font) {
-            char txt[8];
-            snprintf(txt, sizeof(txt), "%d", health);
-
-            ImVec2 ts = font->CalcTextSizeA(hp_font_size, FLT_MAX, 0.0f, txt);
-
-            float tx = bx - ts.x - 3;
-            float ty = y0 + (bh - filled) - ts.y * 0.5f;
-
-            // pixel snap
-            tx = floorf(tx);
-            ty = floorf(ty);
-
-            ImU32 outline_col = apply_opacity(float4_to_col(g_settings.hp_text_shadow_color), opacity);
-            ImU32 text_col   = apply_opacity(float4_to_col(g_settings.hp_text_color), opacity);
-
-            if (g_settings.hp_text_shadow) {
-                d->AddText(font, hp_font_size, {tx - 1, ty}, outline_col, txt);
-                d->AddText(font, hp_font_size, {tx + 1, ty}, outline_col, txt);
-                d->AddText(font, hp_font_size, {tx, ty - 1}, outline_col, txt);
-                d->AddText(font, hp_font_size, {tx, ty + 1}, outline_col, txt);
-            }
-
-            d->AddText(font, hp_font_size, {tx, ty}, text_col, txt);
-        }
     }
 
     void draw_name(ImDrawList* d, float x0, float y0, float x1, float y1,

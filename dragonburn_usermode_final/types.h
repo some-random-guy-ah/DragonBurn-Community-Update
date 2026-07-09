@@ -117,6 +117,7 @@ struct PlayerVisuals {
     bool is_scoped = false;
     bool has_c4 = false;
     uint64_t bSpottedByMask = 0;
+    float flash_duration = 0;
 };
 
 struct RadarPlayer {

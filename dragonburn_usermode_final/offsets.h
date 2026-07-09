@@ -40,6 +40,7 @@ struct Offsets {
     } C_BaseModelEntity;
     struct {
         uint32_t m_pWeaponServices;
+        uint32_t m_flFlashDuration;
     } C_CSPlayerPawnBase;
     struct {
         uint32_t m_hActiveWeapon;
@@ -156,6 +157,7 @@ private:
 
             // Weapon reading offsets
             C_CSPlayerPawnBase.m_pWeaponServices = cs["C_BasePlayerPawn"]["fields"]["m_pWeaponServices"];
+            C_CSPlayerPawnBase.m_flFlashDuration = cs["C_CSPlayerPawnBase"]["fields"]["m_flFlashDuration"];
             CPlayer_WeaponServices.m_hActiveWeapon = cs["CPlayer_WeaponServices"]["fields"]["m_hActiveWeapon"];
             CPlayer_WeaponServices.m_hMyWeapons = cs["CPlayer_WeaponServices"]["fields"]["m_hMyWeapons"];
 

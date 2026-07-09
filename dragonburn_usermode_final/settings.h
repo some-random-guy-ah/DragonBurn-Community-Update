@@ -171,6 +171,7 @@ struct MenuSettings {
     int key_exit = VK_INSERT;
 
     bool show_is_scoped = true;
+    bool show_flashed_esp = true;
 
     // C4 / Bomb ESP
     bool c4_esp_enabled = true;

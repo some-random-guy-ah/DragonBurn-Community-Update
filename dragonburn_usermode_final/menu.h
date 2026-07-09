@@ -207,6 +207,7 @@ private:
             widgets::checkbox("Draw Teammates", &g_settings.draw_teammates);
             widgets::checkbox("Draw Head", &g_settings.draw_head, true);
             widgets::checkbox("Show Scoped", &g_settings.show_is_scoped, true);
+            widgets::checkbox("Show Flashed", &g_settings.show_flashed_esp, true);
             widgets::checkbox("C4 ESP", &g_settings.c4_esp_enabled, true);
             widgets::checkbox("Bomb Timer", &g_settings.show_bomb_timer, true);
             widgets::end_panel();

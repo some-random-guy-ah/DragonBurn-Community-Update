@@ -18,6 +18,9 @@ struct MenuSettings {
     bool draw_radar = true;
     bool chams_enabled = true;
     int chams_style = 3;
+    bool vis_check_skeleton = false;
+    float vis_color_visible[4] = {0.0f, 1.0f, 0.4f, 1.0f};
+    float vis_color_occluded[4] = {1.0f, 0.2f, 0.2f, 1.0f};
 
     bool use_vsync = true;
     float target_fps = 144.0f;
@@ -105,6 +108,10 @@ struct MenuSettings {
     float spec_x = -1.0f;
     float spec_y = 30.0f;
 
+    // Bomb timer position
+    float bomb_x = -1.0f;
+    float bomb_y = 200.0f;
+
     // Grenade Helper
     bool  grenade_helper_enabled    = false;
     bool  grenade_helper_visible    = true;
@@ -129,6 +136,9 @@ struct MenuSettings {
     float aimbot_fov = 5.f;
     float aimbot_smooth = 1.0f;
     int  aimbot_bone = 0; // 0=Head,1=Neck,2=Chest,3=Pelvis
+    bool aimbot_team_check = true;
+    bool draw_aimbot_fov = false;
+    float aimbot_fov_color[4] = {1.0f, 1.0f, 1.0f, 0.5f};
 
     // Trigger
     bool  triggerbot_enabled = false;
@@ -158,7 +168,7 @@ struct MenuSettings {
 
     // Menu style
     float menu_accent_color[4] = {0.0f, 1.0f, 0.65f, 1.0f};
-    float menu_bg_alpha = 0.92f;
+    float menu_bg_alpha = 1.0f;
     float menu_border_color[4] = {0.0f, 1.0f, 0.65f, 0.3f};
 
     // Menu font

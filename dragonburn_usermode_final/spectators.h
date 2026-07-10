@@ -8,6 +8,9 @@
 #include "settings.h"
 #include "entity_utils.h"
 #include "overlay.h"
+#include "helpers/fonts.h"
+#include "helpers/icons.h"
+#include "theme/colors.h"
 
 class SpectatorList {
 public:
@@ -75,40 +78,137 @@ public:
     }
 
     void draw(int screen_w) {
-        if (!g_settings.draw_spectators || !g_settings.master_switch) return;
+        if (!g_settings.draw_spectators || !g_settings.master_switch)
+            return;
 
-        char title[64];
-        snprintf(title, sizeof(title), "Spectators (%d)###spec", (int)spectators.size());
+        float window_w = 260.0f;
 
-        float window_w = 280.0f;
-
-        // Use configurable position, default to right side
+        // Resolve sentinel
         float sx = g_settings.spec_x;
         float sy = g_settings.spec_y;
-        if (sx < 0) sx = (float)screen_w - window_w - 10.0f;
+        if (sx < 0) {
+            sx = (float)screen_w - window_w - 10.0f;
+            g_settings.spec_x = sx;
+        }
 
-        ImGui::SetNextWindowPos({sx, sy}, ImGuiCond_Always);
+        ImGui::SetNextWindowPos({sx, sy}, ImGuiCond_FirstUseEver);
         ImGui::SetNextWindowSizeConstraints({window_w, 0}, {window_w, 1000});
-        ImGui::SetNextWindowBgAlpha(0.7f);
+        ImGui::SetNextWindowBgAlpha(0.88f);
+
+        ImGui::PushStyleVar(ImGuiStyleVar_WindowRounding, 8.f);
+        ImGui::PushStyleVar(ImGuiStyleVar_WindowBorderSize, 0.f);
+        ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, {0.f, 0.f});
+        ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, {0.f, 0.f});
+
+        ImGui::PushStyleColor(ImGuiCol_WindowBg, ImVec4(0.04f, 0.05f, 0.08f, 0.88f));
 
         int flags = ImGuiWindowFlags_NoCollapse |
                     ImGuiWindowFlags_AlwaysAutoResize |
                     ImGuiWindowFlags_NoFocusOnAppearing |
                     ImGuiWindowFlags_NoNav |
                     ImGuiWindowFlags_NoResize |
-                    ImGuiWindowFlags_NoInputs;
+                    ImGuiWindowFlags_NoTitleBar |
+                    ImGuiWindowFlags_NoScrollbar;
 
-        ImFont* font = g_overlay.spec_font;
-        if (font) ImGui::PushFont(font);
+        ImGui::Begin("##spectators", nullptr, flags);
 
-        ImGui::Begin(title, nullptr, flags);
+        ImDrawList* dl = ImGui::GetWindowDrawList();
+        ImVec2 w_origin = ImGui::GetWindowPos();
+        ImVec2 w_size = ImGui::GetWindowSize();
+        ImVec2 w_max = w_origin + w_size;
 
-        for (const auto& s : spectators)
-            ImGui::TextColored({1.0f, 0.4f, 0.4f, 1}, "> %s", s.c_str());
+        // ── Accent top glow bar ──
+        dl->AddRectFilled(ImVec2(w_origin.x, w_origin.y), ImVec2(w_max.x, w_origin.y + 2.f),
+            IM_COL32(0, 220, 200, 160));
+        dl->AddRectFilled(ImVec2(w_origin.x, w_origin.y + 2.f), ImVec2(w_max.x, w_origin.y + 4.f),
+            IM_COL32(0, 220, 200, 60));
+
+        // ── Header ──
+        const float header_h = 36.f;
+        ImFont* title_font = fonts::bold();
+        ImFont* icon_font = fonts::icon();
+
+        // Icon
+        if (icon_font) {
+            dl->AddText(icon_font, 14.f,
+                ImVec2(w_origin.x + 12.f, w_origin.y + header_h * 0.5f - 7.f),
+                IM_COL32(0, 220, 200, 220), icons::target);
+        }
+
+        // "SPECTATORS" title
+        ImFont* spec_f = g_overlay.spec_font ? g_overlay.spec_font : fonts::regular();
+        if (spec_f) {
+            const char* title_str = "SPECTATORS";
+            float title_fs = 12.f;
+            ImVec2 ts = spec_f->CalcTextSizeA(title_fs, FLT_MAX, 0.f, title_str);
+            float title_x = icon_font ? 32.f : 14.f;
+            dl->AddText(spec_f, title_fs,
+                ImVec2(w_origin.x + title_x, w_origin.y + header_h * 0.5f - ts.y * 0.5f),
+                IM_COL32(220, 223, 230, 230), title_str);
+
+            // Count badge
+            char count_s[8];
+            snprintf(count_s, sizeof(count_s), "%zu", spectators.size());
+            ImVec2 cs = spec_f->CalcTextSizeA(11.f, FLT_MAX, 0.f, count_s);
+            float badge_w = cs.x + 12.f;
+            float badge_h = 18.f;
+            float badge_y = w_origin.y + header_h * 0.5f - badge_h * 0.5f;
+            ImRect badge(ImVec2(w_max.x - badge_w - 10.f, badge_y),
+                         ImVec2(w_max.x - 10.f, badge_y + badge_h));
+            dl->AddRectFilled(badge.Min, badge.Max, IM_COL32(0, 220, 200, 30), 9.f);
+            dl->AddRect(badge.Min, badge.Max, IM_COL32(0, 220, 200, 80), 9.f);
+            dl->AddText(spec_f, 11.f,
+                ImVec2(badge.GetCenter().x - cs.x * 0.5f, badge.GetCenter().y - cs.y * 0.5f),
+                IM_COL32(0, 220, 200, 240), count_s);
+        }
+
+        // ── Header separator ──
+        float sep_y = w_origin.y + header_h;
+        dl->AddRectFilled(ImVec2(w_origin.x + 10.f, sep_y), ImVec2(w_max.x - 10.f, sep_y + 1.f),
+            IM_COL32(36, 38, 52, 120));
+
+        // ── Spectator rows ──
+        ImGui::SetCursorPos(ImVec2(12.f, header_h + 8.f));
+
+        if (spec_f) {
+            float row_fs = 13.f;
+            for (size_t i = 0; i < spectators.size(); ++i) {
+                ImVec2 row_start = ImGui::GetCursorScreenPos();
+
+                // Subtle alternating row bg
+                if (i % 2 == 1) {
+                    dl->AddRectFilled(
+                        ImVec2(w_origin.x + 6.f, row_start.y - 1.f),
+                        ImVec2(w_max.x - 6.f, row_start.y + 20.f),
+                        IM_COL32(255, 255, 255, 6), 4.f);
+                }
+
+                // Accent dot
+                dl->AddCircleFilled(ImVec2(w_origin.x + 16.f, row_start.y + 8.f), 2.5f,
+                    IM_COL32(0, 220, 200, 180));
+
+                // Player name
+                dl->AddText(spec_f, row_fs,
+                    ImVec2(w_origin.x + 26.f, row_start.y),
+                    IM_COL32(220, 223, 230, 230), spectators[i].c_str());
+
+                ImGui::Dummy(ImVec2(0.f, 20.f));
+            }
+        }
+
+        // ── Bottom spacer ──
+        ImGui::Dummy(ImVec2(0.f, 6.f));
+
+        // Save draggable position
+        {
+            ImVec2 wp = ImGui::GetWindowPos();
+            g_settings.spec_x = wp.x;
+            g_settings.spec_y = wp.y;
+        }
 
         ImGui::End();
-
-        if (font) ImGui::PopFont();
+        ImGui::PopStyleColor();
+        ImGui::PopStyleVar(4);
     }
 };
 

@@ -555,19 +555,36 @@ static void process_shape( std::uintptr_t shape_body, std::uintptr_t hull_vtable
 inline void bvh::parse( )
 {
 	const auto trace_against_entities_call = g_memory->find_pattern(g_memory->get_client_base(), "E8 ? ? ? ? C7 87 ? ? ? ? ? ? ? ? 48 8D 54 24 ? 48 8B CF" );
+	if (!trace_against_entities_call) {
+		printf("[bvh] FAIL: pattern 'trace_against_entities_call' not found in client.dll\n");
+		return;
+	}
+	printf("[bvh] found trace_against_entities_call at 0x%llX\n", (unsigned long long)trace_against_entities_call);
+
 	const auto vphys2_world_global = g_memory->read<std::uintptr_t>( g_memory->resolve_rip( trace_against_entities_call - 0x1a ) );
+	printf("[bvh] vphys2_world_global = 0x%llX\n", (unsigned long long)vphys2_world_global);
+
 	const auto vphys2_world = g_memory->read<std::uintptr_t>( vphys2_world_global );
+	printf("[bvh] vphys2_world = 0x%llX\n", (unsigned long long)vphys2_world);
 
 	if (!vphys2_world )
 	{
+		printf("[bvh] FAIL: vphys2_world is null\n");
 		return;
 	}
 
 	const auto get_surface_data_from_handle_fn = g_memory->find_pattern( g_memory->get_client_base(), "48 63 41 ? 48 8B 0D" );
+	if (!get_surface_data_from_handle_fn) {
+		printf("[bvh] FAIL: pattern 'get_surface_data_from_handle' not found\n");
+		return;
+	}
+
 	const auto surface_manager = g_memory->read<std::uintptr_t>( g_memory->resolve_rip( get_surface_data_from_handle_fn + 4 ) );
+	printf("[bvh] surface_manager = 0x%llX\n", (unsigned long long)surface_manager);
 
 	if ( !surface_manager )
 	{
+		printf("[bvh] FAIL: surface_manager is null\n");
 		return;
 	}
 
@@ -614,32 +631,48 @@ inline void bvh::parse( )
 				global_table.resize( surface_count );
 				g_memory->read_raw( array_base, global_table.data( ), static_cast< std::size_t >( surface_count ) * sizeof( global_surface_entry ) );
 			}
+			printf("[bvh] surface_count = %d\n", surface_count);
+		}
+		else {
+			printf("[bvh] surface array_base is null\n");
 		}
 	}
 
 	const auto inner_world = g_memory->read<std::uintptr_t>( vphys2_world + 0x30 );
+	printf("[bvh] inner_world = 0x%llX\n", (unsigned long long)inner_world);
+
 	if ( !inner_world )
 	{
+		printf("[bvh] FAIL: inner_world is null\n");
 		return;
 	}
 
 	const auto body_array = g_memory->read<std::uintptr_t>( inner_world + 0x110 );
+	printf("[bvh] body_array = 0x%llX\n", (unsigned long long)body_array);
+
 	if ( !body_array )
 	{
+		printf("[bvh] FAIL: body_array is null\n");
 		return;
 	}
 
 	const auto body_count = g_memory->read<std::int32_t>( body_array + 0x268 );
+	printf("[bvh] body_count = %d\n", body_count);
+
 	if ( !body_count )
 	{
+		printf("[bvh] FAIL: body_count is 0\n");
 		return;
 	}
 
 	const auto hull_vtable = g_memory->find_vtable( g_memory->get_modules().vphysics2, "CRnHullShape" );
 	const auto mesh_vtable = g_memory->find_vtable( g_memory->get_modules().vphysics2, "CRnMeshShape" );
 
+	printf("[bvh] hull_vtable = 0x%llX, mesh_vtable = 0x%llX\n", (unsigned long long)hull_vtable, (unsigned long long)mesh_vtable);
+
 	if ( !hull_vtable || !mesh_vtable )
 	{
+		printf("[bvh] FAIL: hull/mesh vtable not found\n");
 		return;
 	}
 
@@ -660,6 +693,8 @@ inline void bvh::parse( )
 		const auto femboys = g_memory->read<std::uint32_t>( body + 0x40 );
 		if ( femboys != 2 )
 		{
+			printf("[bvh] body[%d]: bvh_root=%d bvh_nodes=0x%llX femboys=%u SKIPPED (not 2)\n",
+				body_idx, bvh_root, (unsigned long long)bvh_nodes_ptr, femboys);
 			continue;
 		}
 
@@ -743,6 +778,8 @@ inline void bvh::parse( )
 			}
 		}
 	}
+
+	printf("[bvh] parsed %zu triangles\n", fresh.size());
 
 	{
 		std::unique_lock lock( this->m_mutex );

@@ -3,6 +3,9 @@
 #include <chrono>
 #include <imgui.h>
 
+#include <atomic>
+#include <thread>
+
 #include "aimbot.h"
 #include "types.h"
 #include "settings.h"
@@ -19,6 +22,7 @@
 #include "crosshair.h"
 #include "overlay.h"
 #include "weapon_icons.h"
+#include "ui/menu_textures.h"
 #include "entity_reader.h"
 #include "visible_esp.h"
 #include "spectators.h"
@@ -221,6 +225,7 @@ int main() {
     }
 
     g_weapon_icons.init(g_overlay.get_device());
+    menu_textures_init(g_overlay.get_device());
 
     printf("[+] %s = menu | %s = master toggle | %s = exit\n",
            vk_name(g_settings.key_menu),
@@ -232,6 +237,8 @@ int main() {
     int spec_tick = 0;
     bool was_aimbot_enabled = false;
     std::string last_map_name;
+    std::atomic<bool> bvh_parsing{false};
+    std::thread bvh_worker;
 
     g_overlay.set_interactive(g_settings.menu_open);
 
@@ -271,6 +278,14 @@ int main() {
                 last_save = now;
                 Config::save(CONFIG_PATH);
             }
+        }
+
+        // When CS2 is alt-tabbed/minimized, don't read memory or draw ESP —
+        // just flush an empty frame and idle at low FPS.
+        if (!g_overlay.rendering_active) {
+            g_overlay.end_frame(0);
+            limit_frame(frame_start, 20.f);
+            continue;
         }
 
         if (!g_settings.master_switch) {
@@ -335,8 +350,16 @@ int main() {
             last_map_name = state.map_name;
             g_bvh.clear();
             printf( "[+] Parsing bvh for %s\n", last_map_name.data());
-            g_bvh.parse();
-            printf( "[+] Bvh parsed\n" );
+
+            // Spawn async parse so the game loop isn't frozen
+            if (bvh_worker.joinable()) bvh_worker.join();
+            bvh_parsing.store(true);
+            bvh_worker = std::thread([&]() {
+                g_bvh.parse();
+                printf( "[+] Bvh parsed: %zu triangles\n", g_bvh.count() );
+                bvh_parsing.store(false);
+            });
+            bvh_worker.detach();
         }
 
         float fwd_x = state.view_matrix.m[2][0];
@@ -371,29 +394,20 @@ int main() {
         {
             static PlantedC4State c4_cache;
             static int c4_cache_tick = 0;
-            static bool c4_debug_printed = false;
             if (++c4_cache_tick >= 5) {
                 PlantedC4State fresh = read_planted_c4();
                 if (!fresh.valid) {
                     c4_cache.valid = false;
-                    c4_debug_printed = false;
                 } else {
                     c4_cache = fresh;
-                    if (!c4_debug_printed) {
-                        printf("[+] C4 planted at site %c (0x%llX)\n",
-                            c4_cache.bomb_site == 0 ? 'A' : 'B',
-                            (unsigned long long)c4_cache.entity);
-                        c4_debug_printed = true;
-                    }
                 }
                 c4_cache_tick = 0;
             }
-            if (c4_cache.valid) {
+            if (c4_cache.valid)
                 draw_c4_esp(draw, c4_cache, g_overlay.width, g_overlay.height, state.view_matrix);
-                draw_bomb_timer(c4_cache);
-            }
+            draw_bomb_timer(c4_cache);
 
-            DroppedC4State dropped = read_dropped_c4();
+            DroppedC4State dropped = read_dropped_c4(c4_cache.valid);
             if (dropped.valid) {
                 bool someone_has_c4 = false;
                 for (int i = 1; i < EntityList::MAX_PLAYERS; i++) {
@@ -434,6 +448,16 @@ int main() {
         };
         g_crosshair.draw(fg, g_overlay.width, g_overlay.height, xhair_cfg);
 
+        // Aimbot FOV circle
+        if (g_settings.draw_aimbot_fov && g_settings.aimbot_enabled) {
+            ImDrawList* fg_fov = ImGui::GetForegroundDrawList();
+            float hfov_rad = 90.0f * 3.14159265f / 180.0f;
+            float focal = (g_overlay.width * 0.5f) / tanf(hfov_rad * 0.5f);
+            float radius = tanf(g_settings.aimbot_fov * 0.5f * 3.14159265f / 180.0f) * focal;
+            ImVec2 center(g_overlay.width * 0.5f, g_overlay.height * 0.5f);
+            fg_fov->AddCircle(center, radius, float4_to_col(g_settings.aimbot_fov_color), 48, 1.5f);
+        }
+
         g_overlay.end_frame(g_settings.use_vsync ? 1 : 0);
 
         if (!g_settings.use_vsync) {
@@ -447,6 +471,7 @@ int main() {
     printf("\n[*] Shutting down...\n");
     save_and_exit();
     g_weapon_icons.shutdown();
+    menu_textures_shutdown();
     g_overlay.shutdown();
     cleanup_on_exit();
     CoUninitialize();

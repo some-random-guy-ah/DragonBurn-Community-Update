@@ -126,16 +126,21 @@ public:
         }
 
         if (g_settings.show_flashed_esp && p.flash_duration > 0.f && font) {
-            float flash_fs = std::roundf(g_settings.esp_font_atlas_size * 0.75f);
-            ImU32 flash_col = apply_opacity(IM_COL32(255, 255, 255, 255), opacity);
+            const char* flash_text = "FLASHED";
+            float flash_fs = std::roundf(g_settings.esp_font_atlas_size * 0.85f);
+            ImVec2 flash_ts = font->CalcTextSizeA(flash_fs, FLT_MAX, 0.f, flash_text);
+            ImU32 flash_col = apply_opacity(IM_COL32(255, 230, 80, 255), opacity);
             ImU32 flash_shadow = apply_opacity(IM_COL32(0, 0, 0, 230), opacity);
-            ImVec2 fpos(x0 - 1.f, label_y - flash_fs - 2.f);
-            d->AddText(font, flash_fs, {fpos.x - 1.f, fpos.y - 1.f}, flash_shadow, "F");
-            d->AddText(font, flash_fs, {fpos.x + 1.f, fpos.y - 1.f}, flash_shadow, "F");
-            d->AddText(font, flash_fs, {fpos.x - 1.f, fpos.y + 1.f}, flash_shadow, "F");
-            d->AddText(font, flash_fs, {fpos.x + 1.f, fpos.y + 1.f}, flash_shadow, "F");
-            d->AddText(font, flash_fs, fpos, flash_col, "F");
-            label_y -= flash_fs + 2.f;
+            ImVec2 fpos(x0 + (x1 - x0) * 0.5f - flash_ts.x * 0.5f,
+                        label_y - flash_fs - 4.f);
+            d->AddRectFilled(fpos - ImVec2(3.f, 2.f), fpos + flash_ts + ImVec2(3.f, 2.f),
+                apply_opacity(IM_COL32(0, 0, 0, 160), opacity), 2.f);
+            d->AddText(font, flash_fs, {fpos.x - 1.f, fpos.y - 1.f}, flash_shadow, flash_text);
+            d->AddText(font, flash_fs, {fpos.x + 1.f, fpos.y - 1.f}, flash_shadow, flash_text);
+            d->AddText(font, flash_fs, {fpos.x - 1.f, fpos.y + 1.f}, flash_shadow, flash_text);
+            d->AddText(font, flash_fs, {fpos.x + 1.f, fpos.y + 1.f}, flash_shadow, flash_text);
+            d->AddText(font, flash_fs, fpos, flash_col, flash_text);
+            label_y -= flash_fs + 6.f;
         }
 
         if (p.has_c4 && g_settings.c4_esp_enabled && font) {

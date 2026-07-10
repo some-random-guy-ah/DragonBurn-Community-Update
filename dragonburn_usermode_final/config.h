@@ -67,6 +67,8 @@ public:
         write(f, "draw_spectators", g_settings.draw_spectators);
         write(f, "spec_x", g_settings.spec_x);
         write(f, "spec_y", g_settings.spec_y);
+        write(f, "bomb_x", g_settings.bomb_x);
+        write(f, "bomb_y", g_settings.bomb_y);
 
         f << "\n[Radar]\n";
         write(f, "draw_radar", g_settings.draw_radar);
@@ -162,12 +164,21 @@ public:
         write(f, "key_aimbot", g_settings.key_aimbot);
         write(f, "aimbot_smooth", g_settings.aimbot_smooth);
         write(f, "aimbot_bone", g_settings.aimbot_bone);
+        write(f, "aimbot_team_check", g_settings.aimbot_team_check);
+        write(f, "draw_aimbot_fov", g_settings.draw_aimbot_fov);
+        write_arr(f, "aimbot_fov_color", g_settings.aimbot_fov_color, 4);
 
         f << "\n[Triggerbot]\n";
         write(f, "triggerbot_enabled", g_settings.triggerbot_enabled);
         write(f, "key_triggerbot", g_settings.key_triggerbot);
         write(f, "triggerbot_delay", g_settings.triggerbot_delay);
         write(f, "triggerbot_scoped_only", g_settings.triggerbot_scoped_only);
+        write(f, "triggerbot_always_on", g_settings.triggerbot_always_on);
+
+        f << "\n[Chams]\n";
+        write(f, "vis_check_skeleton", g_settings.vis_check_skeleton);
+        write_arr(f, "vis_color_visible", g_settings.vis_color_visible, 4);
+        write_arr(f, "vis_color_occluded", g_settings.vis_color_occluded, 4);
 
         f.close();
         return true;
@@ -236,6 +247,8 @@ public:
         read(kv, "draw_spectators", g_settings.draw_spectators);
         read(kv, "spec_x", g_settings.spec_x);
         read(kv, "spec_y", g_settings.spec_y);
+        read(kv, "bomb_x", g_settings.bomb_x);
+        read(kv, "bomb_y", g_settings.bomb_y);
 
         read(kv, "draw_radar", g_settings.draw_radar);
         read(kv, "radar_circle", g_settings.radar_circle);
@@ -315,11 +328,19 @@ public:
         read(kv, "key_aimbot", g_settings.key_aimbot);
         read(kv, "aimbot_smooth", g_settings.aimbot_smooth);
         read(kv, "aimbot_bone", g_settings.aimbot_bone);
+        read(kv, "aimbot_team_check", g_settings.aimbot_team_check);
+        read(kv, "draw_aimbot_fov", g_settings.draw_aimbot_fov);
+        read_arr(kv, "aimbot_fov_color", g_settings.aimbot_fov_color, 4);
 
         read(kv, "triggerbot_enabled", g_settings.triggerbot_enabled);
         read(kv, "key_triggerbot", g_settings.key_triggerbot);
         read(kv, "triggerbot_delay", g_settings.triggerbot_delay);
         read(kv, "triggerbot_scoped_only", g_settings.triggerbot_scoped_only);
+        read(kv, "triggerbot_always_on", g_settings.triggerbot_always_on);
+
+        read(kv, "vis_check_skeleton", g_settings.vis_check_skeleton);
+        read_arr(kv, "vis_color_visible", g_settings.vis_color_visible, 4);
+        read_arr(kv, "vis_color_occluded", g_settings.vis_color_occluded, 4);
 
         return true;
     }

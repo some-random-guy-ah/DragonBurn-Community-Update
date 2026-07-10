@@ -117,7 +117,10 @@ struct PlayerVisuals {
     bool is_scoped = false;
     bool has_c4 = false;
     uint64_t bSpottedByMask = 0;
+    bool is_local_spotted = false;
+    bool m_bSpotted = false;
     float flash_duration = 0;
+    bool bone_occluded[MAX_BONE]{};
 };
 
 struct RadarPlayer {

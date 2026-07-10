@@ -43,6 +43,9 @@ public:
     ImFont* menu_font        = nullptr;
     ImFont* menu_title_font  = nullptr;
 
+    bool rendering_active = true;   // true only while the game window is in front
+    bool was_ever_active  = false;  // true after first foreground-grounding
+
     std::vector<FontEntry> available_fonts;
     std::vector<FontEntry> menu_fonts;
     bool font_rebuild_needed = false;
@@ -171,11 +174,10 @@ public:
         const char* mf_path = get_menu_font_path();
         float       mf_size = g_settings.menu_font_size;
 
-        auto make_cfg = [](int oversample_h = 2, int oversample_v = 1) {
+        auto make_cfg = [](int oversample_h = 2, int oversample_v = 2) {
             ImFontConfig cfg;
             cfg.OversampleH = oversample_h;
             cfg.OversampleV = oversample_v;
-            cfg.PixelSnapH  = true;
             return cfg;
         };
 
@@ -249,18 +251,35 @@ public:
         }
         if (!IsWindow(game_hwnd)) return false;
 
-        // Hide overlay when game is unfocused (only after it was focused at least once)
-        {
-            static bool game_has_been_focused = false;
-            HWND fg = GetForegroundWindow();
-            bool active = (fg == game_hwnd || fg == overlay_hwnd);
-            if (active) {
-                game_has_been_focused = true;
-                if (!IsWindowVisible(overlay_hwnd))
-                    ShowWindow(overlay_hwnd, SW_SHOW);
-            } else if (game_has_been_focused && IsWindowVisible(overlay_hwnd)) {
-                ShowWindow(overlay_hwnd, SW_HIDE);
+        // Overlay render gate: the CS2 window must be foreground, non-minimized,
+        // non-cloaked for us to render. On the FIRST frame where CS2 has focus,
+        // lock in `was_ever_active` so we don't hide the overlay prematurely at
+        // startup when the user hasn't tabbed back in yet.
+        bool game_visible = is_game_window();
+        HWND fg = GetForegroundWindow();
+        bool game_in_front = (fg == game_hwnd);
+
+        if (!was_ever_active) {
+            // Before we've ever seen CS2 in front: keep the overlay visible so
+            // the user can press F1 / interact immediately on their first tab
+            // back, without requiring an extra foreground cycle.
+            if (game_in_front && game_visible) {
+                was_ever_active = true;
+                rendering_active = true;
+            } else {
+                rendering_active = false;
             }
+            if (!IsWindowVisible(overlay_hwnd))
+                ShowWindow(overlay_hwnd, SW_SHOW);
+        } else if (game_in_front && game_visible) {
+            rendering_active = true;
+            if (!IsWindowVisible(overlay_hwnd))
+                ShowWindow(overlay_hwnd, SW_SHOW);
+        } else {
+            // Alt-tabbed/minimized/cloaked: hide once and stop rendering.
+            rendering_active = false;
+            if (IsWindowVisible(overlay_hwnd))
+                ShowWindow(overlay_hwnd, SW_HIDE);
         }
 
         if (font_rebuild_needed) rebuild_fonts();
@@ -268,7 +287,8 @@ public:
         static int check_tick = 0;
         if (++check_tick >= 10) {
             check_tick = 0;
-            update_window_tracking();
+            if (rendering_active)
+                update_window_tracking();
         }
 
         ImGui_ImplDX11_NewFrame();
@@ -297,7 +317,8 @@ public:
         context->OMSetRenderTargets(1, &rtv, nullptr);
         context->ClearRenderTargetView(rtv, clear);
         ImGui_ImplDX11_RenderDrawData(ImGui::GetDrawData());
-        swap_chain->Present(sync_interval, 0);
+        if (rendering_active)
+            swap_chain->Present(sync_interval, 0);
     }
 
     void shutdown() {
@@ -341,7 +362,7 @@ public:
         c[ImGuiCol_Text] = colors::Text;
         c[ImGuiCol_ChildBg] = { 0.f, 0.f, 0.f, 0.f };
         c[ImGuiCol_PopupBg] = colors::PopupBg;
-        c[ImGuiCol_Border] = colors::Outline;
+        c[ImGuiCol_Border] = colors::Border;
         c[ImGuiCol_FrameBg] = colors::WidgetBg;
         c[ImGuiCol_FrameBgHovered] = colors::WidgetHover;
         c[ImGuiCol_FrameBgActive] = colors::WidgetHover;
@@ -351,6 +372,24 @@ public:
         c[ImGuiCol_ScrollbarGrab] = colors::Accent;
         c[ImGuiCol_ScrollbarGrabHovered] = colors::AccentHover;
         c[ImGuiCol_ScrollbarGrabActive] = colors::AccentDark;
+
+        // ── Combo / Dropdown ──
+        c[ImGuiCol_Header] = colors::Accent;
+        c[ImGuiCol_HeaderHovered] = colors::AccentHover;
+        c[ImGuiCol_HeaderActive] = colors::AccentDark;
+
+        // ── Buttons ──
+        c[ImGuiCol_Button] = colors::WidgetBg;
+        c[ImGuiCol_ButtonHovered] = colors::WidgetHover;
+        c[ImGuiCol_ButtonActive] = colors::Accent;
+
+        // ── Separator ──
+        c[ImGuiCol_Separator] = colors::Border;
+
+        // ── Resize / Modal ──
+        c[ImGuiCol_TitleBg] = colors::PanelBg;
+        c[ImGuiCol_TitleBgActive] = colors::PanelHeader;
+        c[ImGuiCol_TitleBgCollapsed] = colors::PanelBg;
     }
 
 // =============================================================================

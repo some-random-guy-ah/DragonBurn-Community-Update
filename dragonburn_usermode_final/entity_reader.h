@@ -5,6 +5,7 @@
 #include "memory/memory_syscall.h"
 #include "offsets.h"
 #include "entity_utils.h"
+#include "systems/bvh.h"
 
 inline float get_map_scale(const std::string& map_name) {
     if (map_name.find("ar_baggage") != std::string::npos) return 2.539062f;
@@ -138,6 +139,7 @@ struct FrameState {
     float map_scale = 5.0f;
     uint16_t local_weapon_def_index = 0;
     int local_player_index = -1;
+    int crosshair_entity_index = 0;
 };
 
 // -----------------------------------------------------------------------
@@ -224,6 +226,10 @@ public:
             state.local.yaw = atan2f(state.view_matrix.m[0][1],
                                      state.view_matrix.m[0][0])
                               * 180.0f / 3.14159265f - 90.0f;
+
+            // Read crosshair entity index (frame-accurate, instant)
+            state.crosshair_entity_index = g_memory->read<int>(
+                state.local.pawn + g_offsets.C_CSPlayerPawn.m_iIDEntIndex);
         }
 
         state.local.camera = read_camera();
@@ -440,11 +446,61 @@ private:
             g_offsets.C_CSPlayerPawn.m_entitySpottedState
             + g_offsets.EntitySpottedState_t.m_bSpottedByMask);
 
-        player.flash_duration = snap.get<float>(g_offsets.C_CSPlayerPawnBase.m_flFlashDuration);
-
         const bool is_spotted_ingame = snap.get<bool>(
             g_offsets.C_CSPlayerPawn.m_entitySpottedState
             + g_offsets.EntitySpottedState_t.m_bSpotted);
+        player.m_bSpotted = is_spotted_ingame;
+
+        // BVH trace per bone — best when BVH data is available (real maps),
+        // otherwise falls back to server-spotted state (~0.5s delay).
+        {
+            bool traced = false;
+
+            // Use every bone except chest (bone index 23) which is a
+            // duplicate camera bone with weird positions
+            static constexpr int BONES_TO_TRACE[] = {
+                BONE_HEAD, BONE_NECK, BONE_SPINE1, BONE_SPINE2, BONE_PELVIS,
+                BONE_LSHOULDER, BONE_LELBOW, BONE_LHAND,
+                BONE_RSHOULDER, BONE_RELBOW, BONE_RHAND,
+                BONE_LHIP, BONE_LKNEE, BONE_LFOOT,
+                BONE_RHIP, BONE_RKNEE, BONE_RFOOT,
+            };
+
+            if (g_bvh.valid() && g_bvh.count() > 0 && (state.local.camera.valid || state.local.pawn)) {
+                Vec3 cam_eye;
+                if (state.local.camera.valid)
+                    cam_eye = state.local.camera.origin;
+                else
+                    cam_eye = {state.local.x, state.local.y, state.local.z + 64.0f};
+                for (int b : BONES_TO_TRACE) {
+                    auto tr = g_bvh.trace_ray(cam_eye, bone_buf[b].pos);
+                    player.bone_occluded[b] = tr.hit && tr.fraction <= 0.97f;
+                }
+                traced = true;
+            }
+            if (!traced) {
+                // Full-body occlusion via server-spotted state.
+                bool spotted_by_local = false;
+                if (state.local_player_index >= 0 && player.bSpottedByMask != 0)
+                    spotted_by_local = (player.bSpottedByMask >> state.local_player_index) & 1u;
+                bool is_spotted = is_spotted_ingame || spotted_by_local;
+                for (int b = 0; b < MAX_BONE; b++)
+                    player.bone_occluded[b] = !is_spotted;
+            }
+            player.is_local_spotted = true;
+        }
+
+        // Crosshair entity override: instantly green if local player is
+        // looking directly at this pawn (frame-accurate, beats server delay).
+        if (state.crosshair_entity_index > 0) {
+            uint32_t pawn_ent_index = pawn_handle & EntityList::HANDLE_MASK;
+            if (pawn_ent_index == (uint32_t)state.crosshair_entity_index) {
+                for (int b = 0; b < MAX_BONE; b++)
+                    player.bone_occluded[b] = false;
+            }
+        }
+
+        player.flash_duration = snap.get<float>(g_offsets.C_CSPlayerPawnBase.m_flFlashDuration);
 
         auto now = std::chrono::steady_clock::now();
         if (is_spotted_ingame) {

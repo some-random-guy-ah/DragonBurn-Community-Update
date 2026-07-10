@@ -15,7 +15,7 @@
 
 <h3>
 <p align="center">
-# Retarded ass external Cs2 cheat that im helping maintain sort of
+Retarded ass external Cs2 cheat that im helping maintain sort of
 </p></h3>
 
 <p align="center">

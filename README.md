@@ -15,11 +15,10 @@
 
 <h3>
 <p align="center">
-DragonBurn is one of the best CS2 kernel mode read only external cheats. It has a wide range of features, full customization, and automatic offset updates. Undetected by all anti-cheats except faceit.
+# Retarded ass external Cs2 cheat that im helping maintain sort of
 </p></h3>
 
 <p align="center">
-<a href="https://github.com/some-random-guy-ah/DragonBurn-Community-Update/releases/tag/0.1">Download latest release</a><br>
 ⭐Please, star this repo if it was helpful⭐
 </p>
 

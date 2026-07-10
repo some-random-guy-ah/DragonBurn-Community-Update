@@ -4,7 +4,6 @@
   <img src="https://img.shields.io/badge/build-passing-76B900?style=for-the-badge&logo=&logoColor=whit">
   <img src="https://img.shields.io/badge/tests-100/100-76B900?style=for-the-badge&logo=&logoColor=whit">
   <img src="https://img.shields.io/badge/code quality-A+-76B900?style=for-the-badge&logo=&logoColor=whit">
-  <img src="https://img.shields.io/badge/license-MIT-blue?style=for-the-badge&logo=&logoColor=whit">
   <img src="https://img.shields.io/badge/DragonBurn-v3.7.10.4-blue?style=for-the-badge&logo=&logoColor=whit">
   <img src="https://img.shields.io/badge/CS2-000000?style=for-the-badge&logo=counter-strike&logoColor=white">
   <img src="https://img.shields.io/badge/Kernel mode-28004D?style=for-the-badge">
@@ -18,9 +17,6 @@
 Retarded ass external Cs2 cheat that im helping maintain sort of
 </p></h3>
 
-<p align="center">
-⭐Please, star this repo if it was helpful⭐
-</p>
 
 ---
 

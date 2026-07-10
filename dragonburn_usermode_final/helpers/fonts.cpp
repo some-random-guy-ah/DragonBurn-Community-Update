@@ -30,9 +30,8 @@ namespace
         ImGuiIO& io = ImGui::GetIO();
         ImFontConfig cfg;
         cfg.SizePixels = size;
-        cfg.OversampleH = 1;
-        cfg.OversampleV = 1;
-        cfg.PixelSnapH = true;
+        cfg.OversampleH = 2;
+        cfg.OversampleV = 2;
         cfg.FontDataOwnedByAtlas = false;
         const auto& data = bold ? fonts_data::inter_bold : fonts_data::inter_regular;
         auto data_size = bold ? fonts_data::inter_bold_size : fonts_data::inter_regular_size;
@@ -43,9 +42,8 @@ namespace
     {
         ImFontConfig cfg;
         cfg.FontDataOwnedByAtlas = false;
-        cfg.OversampleH = 1;
-        cfg.OversampleV = 1;
-        cfg.PixelSnapH = true;
+        cfg.OversampleH = 2;
+        cfg.OversampleV = 2;
         cfg.GlyphMinAdvanceX = size;
 
         ImGuiIO& io = ImGui::GetIO();

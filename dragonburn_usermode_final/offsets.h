@@ -33,7 +33,7 @@ struct Offsets {
         uint32_t m_hObserverTarget;
     } CPlayer_ObserverServices;
     struct {
-        uint32_t m_bIsScoped, m_entitySpottedState;
+        uint32_t m_bIsScoped, m_entitySpottedState, m_iIDEntIndex;
     } C_CSPlayerPawn;
     struct {
         uint32_t m_vecViewOffset;
@@ -61,6 +61,15 @@ struct Offsets {
     } EntitySpottedState_t;
 
     struct {
+        uint32_t m_pEntity;
+    } CEntityInstance;
+
+    struct {
+        uint32_t m_designerName;
+    } CEntityIdentity;
+
+    struct {
+        uint32_t m_bBombTicking;
         uint32_t m_bBeingDefused;
         uint32_t m_flDefuseCountDown;
         uint32_t m_nBombSite;
@@ -152,6 +161,7 @@ private:
                 cs["CPlayer_ObserverServices"]["fields"]["m_hObserverTarget"];
 
             C_CSPlayerPawn.m_bIsScoped = cs["C_CSPlayerPawn"]["fields"]["m_bIsScoped"];
+            C_CSPlayerPawn.m_iIDEntIndex = cs["C_CSPlayerPawn"]["fields"]["m_iIDEntIndex"];
             C_BaseModelEntity.m_vecViewOffset =
                 cs["C_BaseModelEntity"]["fields"]["m_vecViewOffset"];
 
@@ -169,8 +179,21 @@ private:
             EntitySpottedState_t.m_bSpotted = cs["EntitySpottedState_t"]["fields"]["m_bSpotted"];
             EntitySpottedState_t.m_bSpottedByMask = cs["EntitySpottedState_t"]["fields"]["m_bSpottedByMask"];
 
+            // Entity identity / designer name (used to scan the entity list
+            // for non-player entities such as the planted C4).
+            if (cs.contains("CEntityInstance") && cs["CEntityInstance"].contains("fields"))
+                CEntityInstance.m_pEntity = cs["CEntityInstance"]["fields"].value("m_pEntity", 16u);
+            else
+                CEntityInstance.m_pEntity = 16u;
+
+            if (cs.contains("CEntityIdentity") && cs["CEntityIdentity"].contains("fields"))
+                CEntityIdentity.m_designerName = cs["CEntityIdentity"]["fields"].value("m_designerName", 32u);
+            else
+                CEntityIdentity.m_designerName = 32u;
+
             if (cs.contains("C_PlantedC4") && cs["C_PlantedC4"].contains("fields")) {
                 auto& c4f = cs["C_PlantedC4"]["fields"];
+                C4.m_bBombTicking = c4f.value("m_bBombTicking", 4512u);
                 C4.m_bBeingDefused = c4f.value("m_bBeingDefused", 0u);
                 C4.m_flDefuseCountDown = c4f.value("m_flDefuseCountDown", 0u);
                 C4.m_nBombSite = c4f.value("m_nBombSite", 0u);

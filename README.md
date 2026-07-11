@@ -4,7 +4,6 @@
   <img src="https://img.shields.io/badge/build-passing-76B900?style=for-the-badge&logo=&logoColor=whit">
   <img src="https://img.shields.io/badge/tests-100/100-76B900?style=for-the-badge&logo=&logoColor=whit">
   <img src="https://img.shields.io/badge/code quality-A+-76B900?style=for-the-badge&logo=&logoColor=whit">
-  <img src="https://img.shields.io/badge/license-MIT-blue?style=for-the-badge&logo=&logoColor=whit">
   <img src="https://img.shields.io/badge/DragonBurn-v3.7.10.4-blue?style=for-the-badge&logo=&logoColor=whit">
   <img src="https://img.shields.io/badge/CS2-000000?style=for-the-badge&logo=counter-strike&logoColor=white">
   <img src="https://img.shields.io/badge/Kernel mode-28004D?style=for-the-badge">
@@ -15,13 +14,9 @@
 
 <h3>
 <p align="center">
-DragonBurn is one of the best CS2 kernel mode read only external cheats. It has a wide range of features, full customization, and automatic offset updates. Undetected by all anti-cheats except faceit.
+Retarded ass external Cs2 cheat that im helping maintain sort of
 </p></h3>
 
-<p align="center">
-<a href="https://github.com/some-random-guy-ah/DragonBurn-Community-Update/releases/tag/0.1">Download latest release</a><br>
-⭐Please, star this repo if it was helpful⭐
-</p>
 
 ---
 

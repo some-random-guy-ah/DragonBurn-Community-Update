@@ -68,7 +68,7 @@ static TriggerbotResult triggerbot_trace_crosshair(
     {
         const auto& t = frame.targets[i];
         if (!t.valid || t.health <= 0) continue;
-        if (t.team == frame.local_team) continue;
+        if (t.team == frame.local_team && g_settings.aimbot_team_check) continue;
 
         if (frame.local_player_index >= 0) {
             if (!(t.bSpottedByMask & (uint64_t(1) << frame.local_player_index)))
@@ -264,7 +264,7 @@ static void aimbot_tick() {
 
         const auto& t = frame.targets[i];
         if (!t.valid || t.health <= 0)  continue;
-        if (t.team == frame.local_team) continue;
+        if (t.team == frame.local_team && g_settings.aimbot_team_check) continue;
 
         if (frame.local_player_index >= 0) {
             if (!(t.bSpottedByMask & (uint64_t(1) << frame.local_player_index)))

@@ -94,6 +94,24 @@ inline int scan_any_key(bool allow_mouse1) {
         return -1;
     }
 
+    // Check extended modifier keys FIRST (left/right variants)
+    // so they aren't overshadowed by generic VK_SHIFT/VK_CONTROL/VK_MENU
+    static const int extended_keys[] = {
+        VK_LSHIFT, VK_RSHIFT, VK_LCONTROL, VK_RCONTROL, VK_LMENU, VK_RMENU,
+        VK_LWIN, VK_RWIN
+    };
+    for (int k : extended_keys) {
+        bool is_down = (GetAsyncKeyState(k) & 0x8000) != 0;
+        bool was_down = prev_state[k];
+        if (is_down && !was_down) {
+            // Update all prev_state before returning
+            for (int j = 1; j < 256; ++j)
+                prev_state[j] = (GetAsyncKeyState(j) & 0x8000) != 0;
+            return k;
+        }
+        prev_state[k] = is_down;
+    }
+
     int result = 0;
 
     for (int k = 1; k < 256; ++k)
@@ -111,14 +129,13 @@ inline int scan_any_key(bool allow_mouse1) {
             continue;
         }
 
-        // Skip modifier keys - you probably don't want to bind ctrl/shift/alt alone
-        if (k == VK_SHIFT || k == VK_CONTROL || k == VK_MENU ||
-            k == VK_LSHIFT || k == VK_RSHIFT ||
-            k == VK_LCONTROL || k == VK_RCONTROL ||
-            k == VK_LMENU || k == VK_RMENU) {
+        // Skip extended keys we already checked above
+        if (k == VK_LSHIFT || k == VK_RSHIFT || k == VK_LCONTROL ||
+            k == VK_RCONTROL || k == VK_LMENU || k == VK_RMENU ||
+            k == VK_LWIN || k == VK_RWIN) {
             prev_state[k] = is_down;
             continue;
-            }
+        }
 
         // Detect fresh press (edge: not down before, down now)
         if (is_down && !was_down && result == 0) {

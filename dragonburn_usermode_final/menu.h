@@ -12,10 +12,9 @@
 #include "theme/layout.h"
 #include "helpers/fonts.h"
 #include "helpers/window_drag.h"
-#include "ui/widgets/widgets.h"
-#include "ui/sidebar/sidebar.h"
-#include "ui/topbar/topbar.h"
+#include "ui/os_widgets.h"
 #include "ui/draw/fx.h"
+#include "ui/menu_textures.h"
 
 class Menu {
 public:
@@ -27,18 +26,18 @@ public:
         ImGuiIO& io = ImGui::GetIO();
         const float win_w = layout::window_w;
         const float win_h = layout::window_h;
-        const ImVec2 win_pos((io.DisplaySize.x - win_w) * 0.5f, (io.DisplaySize.y - win_h) * 0.5f);
+        const ImVec2 center((io.DisplaySize.x - win_w) * 0.5f, (io.DisplaySize.y - win_h) * 0.5f);
 
-        ImGui::SetNextWindowPos(win_pos, ImGuiCond_FirstUseEver);
+        ImGui::SetNextWindowPos(center, ImGuiCond_FirstUseEver);
         ImGui::SetNextWindowSize({win_w, win_h}, ImGuiCond_FirstUseEver);
 
-        ImGui::PushStyleVar(ImGuiStyleVar_WindowRounding, 0.f);
+        ImGui::PushStyleVar(ImGuiStyleVar_WindowRounding, 8.f);
         ImGui::PushStyleVar(ImGuiStyleVar_WindowBorderSize, 0.f);
         ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, {0.f, 0.f});
 
-        ImGui::Begin("##portfolio_menu", &g_settings.menu_open,
+        ImGui::Begin("##dragonburn_menu", &g_settings.menu_open,
             ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoResize |
-            ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoScrollbar |
+            ImGuiWindowFlags_NoScrollbar |
             ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoSavedSettings |
             ImGuiWindowFlags_NoBackground);
 
@@ -46,397 +45,445 @@ public:
 
         const ImVec2 origin = ImGui::GetWindowPos();
         const ImRect window_rect(origin, origin + ImVec2(win_w, win_h));
-
+        const float rounding = 8.f;
         ImDrawList* dl = ImGui::GetWindowDrawList();
+
+        // ── Outer shell ──
         dl->AddRectFilled(window_rect.Min, window_rect.Max,
-            ImGui::GetColorU32(colors::ShellTint), layout::shell_round);
+            ImGui::GetColorU32(colors::ShellTint), rounding);
+        dl->AddRect(window_rect.Min, window_rect.Max,
+            ImGui::GetColorU32(ImVec4(colors::Accent.x, colors::Accent.y, colors::Accent.z, 0.10f)),
+            rounding);
 
-        // Sidebar
-        const float sidebar_w = 150.f;
-        const ImRect sidebar_rect(origin, origin + ImVec2(sidebar_w, win_h));
-        sidebar::draw(sidebar_rect, m_sidebar);
+        // ── Drag strip at top ──
+        const float drag_strip_h = 6.f;
+        const ImRect drag_strip_rect(origin, { origin.x + win_w, origin.y + drag_strip_h });
 
-        // Content area
+        // ── Sidebar ──
+        const float sidebar_w = 56.f;
+        const float sidebar_y = origin.y + drag_strip_h;
+        const ImRect sidebar_rect(
+            { origin.x, sidebar_y },
+            { origin.x + sidebar_w, origin.y + win_h });
+
+        // Sidebar background
+        dl->AddRectFilled(sidebar_rect.Min, sidebar_rect.Max,
+            ImGui::GetColorU32(colors::SidebarBg));
+        // Subtle right border
+        dl->AddRectFilled(
+            { sidebar_rect.Max.x - 1.f, sidebar_rect.Min.y },
+            { sidebar_rect.Max.x, sidebar_rect.Max.y },
+            ImGui::GetColorU32(ImVec4(colors::Accent.x, colors::Accent.y, colors::Accent.z, 0.06f)));
+
+        // Logo at top of sidebar
+        const float logo_size = 36.f;
+        const float logo_x = sidebar_rect.GetCenter().x - logo_size * 0.5f;
+        const float logo_y = sidebar_rect.Min.y + 10.f;
+
+        if (g_logo.loaded) {
+            dl->AddImage((ImTextureID)g_logo.srv,
+                { logo_x, logo_y },
+                { logo_x + logo_size, logo_y + logo_size });
+        } else {
+            if (ImFont* brand = fonts::brand_18()) {
+                dl->AddText(brand, 16.f,
+                    fx::snap_pos({ sidebar_rect.GetCenter().x, logo_y + logo_size * 0.3f }),
+                    ImGui::GetColorU32(colors::Accent), "DB");
+            }
+        }
+
+        // Tab buttons (vertical stack)
+        struct TabDef { MenuTexture* normal; MenuTexture* pressed; };
+        TabDef tabs[4] = {
+            {&g_btn_aimbot, &g_btn_aimbot_p},
+            {&g_btn_visual, &g_btn_visual_p},
+            {&g_btn_misc,   &g_btn_misc_p},
+            {&g_btn_config, &g_btn_config_p},
+        };
+        const char* tab_ids[4] = {"##tab0","##tab1","##tab2","##tab3"};
+
+        const float tab_area_y = sidebar_rect.Min.y + logo_size + 18.f;
+        const float tab_h = 46.f;
+        const float tab_avail = win_h - drag_strip_h - (tab_area_y - sidebar_rect.Min.y) - 10.f;
+        const float tab_gap = ImMax(2.f, (tab_avail - tab_h * 4.f) / 5.f);
+        float ty = tab_area_y + tab_gap;
+
+        for (int i = 0; i < 4; ++i) {
+            const ImRect tab_bb(
+                { origin.x + 4.f, ty },
+                { origin.x + sidebar_w - 4.f, ty + tab_h });
+            ImGui::SetCursorScreenPos(tab_bb.Min);
+            ImGui::InvisibleButton(tab_ids[i], tab_bb.GetSize());
+
+            if (ImGui::IsItemClicked())
+                m_page = i;
+
+            bool hovered = ImGui::IsItemHovered();
+            bool active = (m_page == i);
+
+            // Active tab: left accent bar
+            if (active) {
+                dl->AddRectFilled(
+                    { origin.x + 1.f, tab_bb.Min.y + 4.f },
+                    { origin.x + 3.f, tab_bb.Max.y - 4.f },
+                    ImGui::GetColorU32(colors::Accent), 1.5f);
+            }
+
+            // Hover highlight
+            if (hovered && !active) {
+                dl->AddRectFilled(tab_bb.Min, tab_bb.Max,
+                    ImGui::GetColorU32(ImVec4(1.f,1.f,1.f,0.035f)), 4.f);
+            }
+
+            // Tab image
+            MenuTexture* tex = active ? tabs[i].pressed : tabs[i].normal;
+            if (tex->loaded) {
+                float img_w = (float)tex->w;
+                float img_h = (float)tex->h;
+                float scale = ImMin(tab_h / img_h, tab_bb.GetWidth() / img_w) * 0.75f;
+                float draw_w = img_w * scale;
+                float draw_h = img_h * scale;
+                float img_x = tab_bb.GetCenter().x - draw_w * 0.5f;
+                float img_y = tab_bb.GetCenter().y - draw_h * 0.5f;
+
+                ImU32 col = active ? IM_COL32(255,255,255,255) : IM_COL32(160,160,175,255);
+                dl->AddImage((ImTextureID)tex->srv,
+                    { img_x, img_y }, { img_x + draw_w, img_y + draw_h },
+                    { 0.f, 0.f }, { 1.f, 1.f }, col);
+            } else {
+                // Fallback: single-letter icons
+                const char letters[4] = { 'A', 'V', 'M', 'C' };
+                if (ImFont* f = fonts::regular_14()) {
+                    float fs = 15.f;
+                    char lbl[2] = { letters[i], 0 };
+                    ImVec2 ts = f->CalcTextSizeA(fs, FLT_MAX, 0.f, lbl);
+                    ImU32 col = active ? ImGui::GetColorU32(colors::TextBright)
+                                       : ImGui::GetColorU32(colors::TextMuted);
+                    dl->AddText(f, fs,
+                        fx::snap_pos({ tab_bb.GetCenter().x - ts.x * 0.5f,
+                                        tab_bb.GetCenter().y - ts.y * 0.5f }),
+                        col, lbl);
+                }
+            }
+
+            ty += tab_h + tab_gap;
+        }
+
+        // ── Content area ──
         const float content_x = origin.x + sidebar_w;
+        const float content_y = origin.y + drag_strip_h;
         const float content_w = win_w - sidebar_w;
-        const float content_y = origin.y;
-        const float content_h = win_h;
+        const float content_h = win_h - drag_strip_h;
+        const float pad = 14.f;
 
-        ImGui::SetCursorScreenPos({content_x + layout::content_pad, content_y + layout::content_pad});
-        ImGui::BeginChild("##content", {content_w - layout::content_pad * 2.f, content_h - layout::content_pad * 2.f},
-            false, ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoBackground);
+        ImGui::SetCursorScreenPos({ content_x + pad, content_y + pad });
+        ImGui::PushStyleColor(ImGuiCol_ChildBg, { 0.f, 0.f, 0.f, 0.f });
+        ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, { 0.f, 0.f });
+        ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, { 6.f, 4.f });
+        ImGui::BeginChild("##page", { content_w - pad * 2.f, content_h - pad * 2.f },
+            false, ImGuiWindowFlags_AlwaysVerticalScrollbar);
+        ImGui::PopStyleVar(2);
+
+        // Content area subtle gradient background
+        {
+            ImRect cr(ImGui::GetWindowPos(), ImGui::GetWindowPos() + ImGui::GetWindowSize());
+            dl->AddRectFilled(cr.Min, cr.Max,
+                ImGui::GetColorU32(colors::Surface), 0.f);
+            // Subtle top accent line
+            dl->AddRectFilled(cr.Min, { cr.Max.x, cr.Min.y + 1.f },
+                ImGui::GetColorU32(ImVec4(colors::Accent.x, colors::Accent.y, colors::Accent.z, 0.08f)));
+        }
 
         render_page();
 
         ImGui::EndChild();
+        ImGui::PopStyleColor();
 
-        window_drag::handle(nullptr, window_rect, m_sidebar.blocks_drag);
+        // ── Drag ──
+        window_drag::handle(g_overlay.overlay_hwnd, drag_strip_rect, false);
 
         ImGui::End();
     }
 
 private:
-    sidebar::state m_sidebar;
-    topbar::state m_topbar;
-
-    bool bind_waiting_aimbot = false;
-    bool bind_waiting_trigger = false;
-    bool reset_popup_open = false;
+    int m_page = 0;
     int m_filter_idx = 0;
     static constexpr const char* nade_filter_items[] = {"All", "Smoke", "Molotov", "Frag", "Flash"};
 
-    // ── Page router ────────────────────────────────────────────────
+    std::map<ImGuiID, float> m_kb_hover;
+    std::map<ImGuiID, float> m_kb_capt;
+
+    bool m_bind_waiting_aimbot = false;
+    bool m_bind_waiting_trigger = false;
+    bool m_bind_waiting_menu = false;
+    bool m_bind_waiting_master = false;
+    bool m_bind_waiting_exit = false;
+    bool m_reset_popup_open = false;
 
     void render_page() {
-        const float avail_w = ImGui::GetContentRegionAvail().x;
-        const float col_w = (avail_w - layout::column_gap) * 0.5f;
-
-        switch (m_sidebar.selected) {
-        case sidebar::tab::combat:   render_combat();   break;
-        case sidebar::tab::visuals:  render_visuals(col_w);  break;
-        case sidebar::tab::misc:     render_misc(col_w);     break;
-        case sidebar::tab::settings: render_settings(col_w); break;
+        switch (m_page) {
+        case 0: page_aimbot();  break;
+        case 1: page_visuals(); break;
+        case 2: page_misc();    break;
+        case 3: page_config();  break;
         }
     }
 
-    // ── Combat (with subtabs) ──────────────────────────────────────
+    void keybind_button(const char* label, int* key, bool* waiting) {
+        ImGui::SetCursorPosX(ImGui::GetCursorPosX() + 10.f);
+        ImGui::TextDisabled(label);
+        ImGui::SameLine();
+        os::align_right(70.f);
 
-    void render_combat() {
-        const float header_h = topbar::draw_header(m_topbar);
-        ImGui::BeginChild("##combat_body",
-            {ImGui::GetContentRegionAvail().x, ImGui::GetContentRegionAvail().y - header_h},
-            false, ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoBackground);
-
-        const float cw = ImGui::GetContentRegionAvail().x;
-
-        switch (m_topbar.selected) {
-        case topbar::combat_tab::aimbot:
-            render_aimbot_panel(cw);
-            break;
-        case topbar::combat_tab::triggerbot:
-            render_triggerbot_panel(cw);
-            break;
-        case topbar::combat_tab::recoil:
-            render_recoil_panel(cw);
-            break;
+        // Capture logic first
+        if (*waiting) {
+            int p = scan_any_key(false);
+            if (p > 0) { *key = p; *waiting = false; }
+            else if (p == -1) *waiting = false;
         }
 
-        ImGui::EndChild();
-    }
+        ImDrawList* dl = ImGui::GetWindowDrawList();
+        ImVec2 p = ImGui::GetCursorScreenPos();
+        float kb_w = 70.f, kb_h = 22.f;
+        ImRect kb_rect(p, { p.x + kb_w, p.y + kb_h });
 
-    void render_aimbot_panel(float cw) {
-        int rows = 1 + (g_settings.aimbot_enabled ? 4 : 0);
-        if (!widgets::begin_panel("Aimbot", cw, rows)) return;
-        widgets::checkbox("Enable", &g_settings.aimbot_enabled);
-        if (g_settings.aimbot_enabled) {
-            render_key_bind("Key", g_settings.key_aimbot, bind_waiting_aimbot);
-            widgets::slider_float("Field of View", &g_settings.aimbot_fov, 1, 360, "%.0f");
-            widgets::slider_float("Smoothness", &g_settings.aimbot_smooth, 1.f, 20.f, "%.0f", true);
-            const char* bones[] = { "Head", "Neck", "Chest", "Pelvis" };
-            widgets::combo("Bone", &g_settings.aimbot_bone, bones, 4);
+        char btn_id[64];
+        snprintf(btn_id, sizeof(btn_id), "##kb_%s", label);
+        ImGui::InvisibleButton(btn_id, { kb_w, kb_h });
+        bool hovered = ImGui::IsItemHovered();
+        if (ImGui::IsItemClicked()) *waiting = true;
+
+        float dt = ImGui::GetIO().DeltaTime;
+        ImGuiID id = ImGui::GetID(btn_id);
+        auto& ho = m_kb_hover[id];
+        auto& ca = m_kb_capt[id];
+        os::detail::ease(ho, hovered ? 1.f : 0.f, dt, 14.f);
+        os::detail::ease(ca, *waiting ? 1.f : 0.f, dt, 16.f);
+
+        // Background
+        ImVec4 bg = os::detail::lerp_col(colors::KeybindBg, colors::KeybindHover, ho);
+        if (ca > 0.01f)
+            bg = os::detail::lerp_col(bg, colors::KeybindCapture, ca);
+        dl->AddRectFilled(kb_rect.Min, kb_rect.Max,
+            ImGui::GetColorU32(bg), 5.f);
+
+        // Border — accent when capturing
+        ImVec4 border_col = os::detail::lerp_col(
+            { colors::Border.x, colors::Border.y, colors::Border.z, 0.25f },
+            colors::Accent, ca);
+        dl->AddRect(kb_rect.Min, kb_rect.Max,
+            ImGui::GetColorU32(border_col), 5.f);
+
+        // Keyboard icon
+        if (ImFont* icon_font = fonts::icon()) {
+            float icon_size = 11.f;
+            dl->AddText(icon_font, icon_size,
+                { kb_rect.Min.x + 6.f, kb_rect.GetCenter().y - icon_size * 0.5f + 1.f },
+                ca > 0.01f ? IM_COL32(255,255,255,220)
+                           : ImGui::GetColorU32(colors::KeybindMuted),
+                icons::keyboard);
         }
-        widgets::end_panel();
-    }
 
-    void render_triggerbot_panel(float cw) {
-        int rows = 1 + (g_settings.triggerbot_enabled ? 4 : 0);
-        if (!widgets::begin_panel("Triggerbot", cw, rows)) return;
-        widgets::checkbox("Enable", &g_settings.triggerbot_enabled);
-        if (g_settings.triggerbot_enabled) {
-            render_key_bind("Trigger Key", g_settings.key_triggerbot, bind_waiting_trigger);
-            widgets::checkbox("Always Active", &g_settings.triggerbot_always_on);
-            widgets::checkbox("Scoped Only", &g_settings.triggerbot_scoped_only);
-            widgets::slider_float("Delay (ms)", &g_settings.triggerbot_delay, 0, 300, "%.0f", true);
-        }
-        widgets::end_panel();
-    }
-
-    void render_recoil_panel(float cw) {
-        if (!widgets::begin_panel("Recoil Control", cw, 1)) return;
-        ImFont* f = fonts::regular();
-        if (f) {
-            const ImVec2 ts = f->CalcTextSizeA(15.f, FLT_MAX, 0.f, "Not implemented");
-            ImDrawList* dl = ImGui::GetWindowDrawList();
-            dl->AddText(f, 15.f,
-                {ImGui::GetCursorScreenPos().x, ImGui::GetCursorScreenPos().y + 30.f},
-                ImGui::GetColorU32(colors::TextMuted), "Coming soon");
-        }
-        widgets::end_panel();
-    }
-
-    // ── Visuals ────────────────────────────────────────────────────
-
-    void render_visuals(float col_w) {
-        auto panel_esp_theme = [&]() {
-            int rows = 1 + (g_settings.esp_use_theme ? 2 : 6);
-            if (!widgets::begin_panel("ESP Theme", col_w, rows)) return;
-            widgets::checkbox("Use Theme Color", &g_settings.esp_use_theme);
-            if (g_settings.esp_use_theme) {
-                ImGui::ColorEdit4("Theme##tc", g_settings.esp_theme_color,
-                    ImGuiColorEditFlags_NoInputs | ImGuiColorEditFlags_AlphaBar);
-                struct Preset { const char* name; float r, g, b; };
-                static constexpr Preset presets[] = {
-                    {"Cyan", 0, 0.85f, 1}, {"Lime", 0.2f, 1, 0.3f},
-                    {"Blue", 0.235f, 0.68f, 0.93f}, {"Magenta", 0.9f, 0.1f, 0.8f},
-                    {"White", 0.95f, 0.95f, 0.95f}, {"Red", 1, 0.15f, 0.15f},
-                };
-                for (int i = 0; i < 6; i++) {
-                    if (ImGui::Button(presets[i].name, {46, 0})) {
-                        g_settings.esp_theme_color[0] = presets[i].r;
-                        g_settings.esp_theme_color[1] = presets[i].g;
-                        g_settings.esp_theme_color[2] = presets[i].b;
-                        g_settings.esp_theme_color[3] = 1;
-                    }
-                    if (i < 5) ImGui::SameLine();
-                }
+        // Content: 3-dot animation or key name
+        if (*waiting && ca > 0.01f) {
+            os::detail::draw_listening_dots(dl,
+                { kb_rect.GetCenter().x, kb_rect.GetCenter().y + 1.f },
+                colors::KeybindText);
+        } else {
+            const char* kname = *key > 0 ? vk_name(*key) : "None";
+            ImFont* font = fonts::regular();
+            float fs = 12.f;
+            if (font) {
+                ImVec2 ts = font->CalcTextSizeA(fs, FLT_MAX, 0.f, kname);
+                ImVec2 tp = { kb_rect.Min.x + 18.f, kb_rect.GetCenter().y - ts.y * 0.5f };
+                dl->AddText(font, fs, { tp.x + 1.f, tp.y + 1.f },
+                    IM_COL32(0,0,0,40), kname);
+                dl->AddText(font, fs, tp,
+                    ImGui::GetColorU32(*key > 0 ? colors::KeybindText : colors::KeybindMuted),
+                    kname);
             } else {
-                ImGui::ColorEdit4("Enemy Fill##ef", g_settings.enemy_fill, ImGuiColorEditFlags_NoInputs);
-                ImGui::ColorEdit4("Enemy Outline##eo", g_settings.enemy_outline, ImGuiColorEditFlags_NoInputs);
-                ImGui::ColorEdit4("Enemy Glow##eg", g_settings.enemy_glow, ImGuiColorEditFlags_NoInputs);
-                ImGui::ColorEdit4("Team Fill##tf", g_settings.team_fill, ImGuiColorEditFlags_NoInputs);
-                ImGui::ColorEdit4("Team Outline##to", g_settings.team_outline, ImGuiColorEditFlags_NoInputs);
-                ImGui::ColorEdit4("Team Glow##tg", g_settings.team_glow, ImGuiColorEditFlags_NoInputs);
+                ImGui::SetCursorScreenPos({ p.x + 4.f, p.y + 3.f });
+                ImGui::Text("%s", kname);
             }
-            widgets::end_panel();
-        };
-
-        auto panel_esp = [&]() {
-            int rows = 6;
-            if (!widgets::begin_panel("ESP", col_w, rows)) return;
-            widgets::checkbox("Enabled", &g_settings.esp_enabled);
-            widgets::checkbox("Draw Teammates", &g_settings.draw_teammates);
-            widgets::checkbox("Draw Head", &g_settings.draw_head, true);
-            widgets::checkbox("Show Scoped", &g_settings.show_is_scoped, true);
-            widgets::checkbox("Show Flashed", &g_settings.show_flashed_esp, true);
-            widgets::checkbox("C4 ESP", &g_settings.c4_esp_enabled, true);
-            widgets::checkbox("Bomb Timer", &g_settings.show_bomb_timer, true);
-            widgets::end_panel();
-        };
-
-        auto panel_opacity = [&]() {
-            int rows = 1 + (g_settings.esp_opacity_drop ? 3 : 0);
-            if (!widgets::begin_panel("Distance Opacity", col_w, rows)) return;
-            widgets::checkbox("Enabled##opdrop", &g_settings.esp_opacity_drop);
-            if (g_settings.esp_opacity_drop) {
-                widgets::slider_float("Fade Start", &g_settings.esp_opacity_drop_start, 100, 3000, "%.0f");
-                widgets::slider_float("Fade End", &g_settings.esp_opacity_drop_end, 200, 5000, "%.0f");
-                widgets::slider_float("Min Opacity", &g_settings.esp_opacity_drop_min, 0, 1, "%.2f", true);
-            }
-            widgets::end_panel();
-        };
-
-        auto panel_chams = [&]() {
-            int rows = 1 + (g_settings.chams_enabled ? 1 : 0);
-            if (!widgets::begin_panel("Chams", col_w, rows)) return;
-            widgets::checkbox("Enabled##chams", &g_settings.chams_enabled);
-            if (g_settings.chams_enabled) {
-                static const char* styles[] = {"Filled", "Wire", "Glow", "Skeleton"};
-                widgets::combo("Style", &g_settings.chams_style, styles, 4, true);
-            }
-            widgets::end_panel();
-        };
-
-        auto panel_box = [&]() {
-            int rows = 1 + (g_settings.draw_box ? 5 : 0);
-            if (!widgets::begin_panel("Box ESP", col_w, rows)) return;
-            widgets::checkbox("Show Box", &g_settings.draw_box);
-            if (g_settings.draw_box) {
-                static const char* box_styles[] = {"Corners", "Full", "Dashed"};
-                widgets::combo("Style", &g_settings.box_style, box_styles, 3);
-                widgets::slider_float("Thickness", &g_settings.box_thickness, 0.5f, 4.f, "%.1f");
-                widgets::slider_float("Pad X", &g_settings.box_padding_x, 0.f, 20.f, "%.1f");
-                widgets::slider_float("Pad Y", &g_settings.box_padding_y, 0.f, 20.f, "%.1f");
-                if (g_settings.box_style == 0)
-                    widgets::slider_float("Corner %", &g_settings.box_corner_pct, 0.1f, 0.5f, "%.2f");
-            }
-            widgets::end_panel();
-        };
-
-        auto panel_health = [&]() {
-            int rows = 2 + (g_settings.draw_healthbar ? 2 : 0) + (g_settings.draw_health_text ? 3 : 0);
-            if (!widgets::begin_panel("Health", col_w, rows)) return;
-            widgets::checkbox("Health Bar", &g_settings.draw_healthbar);
-            if (g_settings.draw_healthbar) {
-                widgets::checkbox("Solid Color##hbsc", &g_settings.healthbar_solid_color);
-                if (g_settings.healthbar_solid_color && !g_settings.esp_use_theme)
-                    ImGui::ColorEdit4("Bar Color##hbcol", g_settings.healthbar_color, ImGuiColorEditFlags_NoInputs);
-            }
-            widgets::checkbox("Health Text", &g_settings.draw_health_text);
-            if (g_settings.draw_health_text) {
-                if (!g_settings.esp_use_theme)
-                    ImGui::ColorEdit4("HP Color##hptc", g_settings.hp_text_color, ImGuiColorEditFlags_NoInputs);
-                widgets::checkbox("HP Shadow##hpsh", &g_settings.hp_text_shadow);
-                if (g_settings.hp_text_shadow)
-                    ImGui::ColorEdit4("Shadow##hpsc", g_settings.hp_text_shadow_color, ImGuiColorEditFlags_NoInputs);
-            }
-            widgets::end_panel();
-        };
-
-        auto panel_name = [&]() {
-            int rows = 1 + (g_settings.draw_name ? 5 : 0);
-            if (!widgets::begin_panel("Name", col_w, rows)) return;
-            widgets::checkbox("Show Name", &g_settings.draw_name);
-            if (g_settings.draw_name) {
-                static const char* pos[] = {"Top", "Bottom"};
-                widgets::combo("Position", &g_settings.name_position, pos, 2);
-                widgets::slider_float("Offset X", &g_settings.name_offset_x, -50, 50, "%.1f");
-                widgets::slider_float("Offset Y", &g_settings.name_offset_y, -50, 50, "%.1f");
-                if (!g_settings.esp_use_theme)
-                    ImGui::ColorEdit4("Name Color##nc", g_settings.name_color, ImGuiColorEditFlags_NoInputs);
-                widgets::checkbox("Shadow##nmsh", &g_settings.name_shadow);
-                if (g_settings.name_shadow)
-                    ImGui::ColorEdit4("Shadow##nmsc", g_settings.name_shadow_color, ImGuiColorEditFlags_NoInputs);
-            }
-            widgets::end_panel();
-        };
-
-        auto panel_weapon = [&]() {
-            int rows = 1 + (g_settings.draw_weapon ? 6 : 0);
-            if (!widgets::begin_panel("Weapon", col_w, rows)) return;
-            widgets::checkbox("Show Weapon", &g_settings.draw_weapon);
-            if (g_settings.draw_weapon) {
-                widgets::checkbox("Show Icon", &g_settings.weapon_show_icon);
-                widgets::checkbox("Show Text", &g_settings.weapon_show_text);
-                widgets::slider_float("Dist. Dropoff", &g_settings.weapon_distance_dropoff, 0, 1, "%.2f");
-                if (!g_settings.esp_use_theme) {
-                    ImGui::ColorEdit4("Text Color##wcol", g_settings.weapon_color, ImGuiColorEditFlags_NoInputs);
-                    ImGui::ColorEdit4("Icon Tint##wico", g_settings.weapon_icon_color, ImGuiColorEditFlags_NoInputs);
-                }
-                widgets::checkbox("Shadow##wpsh", &g_settings.weapon_shadow);
-                if (g_settings.weapon_shadow)
-                    ImGui::ColorEdit4("Shadow##wpsc", g_settings.weapon_shadow_color, ImGuiColorEditFlags_NoInputs);
-            }
-            widgets::end_panel();
-        };
-
-        auto panel_body = [&]() {
-            int rows = 5;
-            if (!widgets::begin_panel("Body Tuning", col_w, rows, true)) return;
-            widgets::slider_float("Body Width", &g_settings.body_width_scale, 0.3f, 3.f, "%.2f");
-            widgets::slider_float("Head Radius", &g_settings.head_radius, 1, 10, "%.1f");
-            widgets::slider_float("Depth Scale", &g_settings.depth_scale, 100, 1500, "%.0f");
-            widgets::slider_float("Glow Outer", &g_settings.glow_expand_outer, 0, 15, "%.1f");
-            if (ImGui::Button("Reset Body", {-1.f, 26.f})) {
-                g_settings.body_width_scale = 1.f;
-                g_settings.head_radius = 6.f;
-                g_settings.depth_scale = 500.f;
-                g_settings.glow_expand_outer = 6.f;
-                g_settings.glow_expand_inner = 3.f;
-            }
-            widgets::end_panel();
-        };
-
-        auto panel_radar = [&]() {
-            int rows = 5 + (g_settings.radar_names ? 1 : 0);
-            if (!widgets::begin_panel("Radar", col_w, rows)) return;
-            widgets::checkbox("Show Radar", &g_settings.draw_radar);
-            widgets::checkbox("Circle Shape", &g_settings.radar_circle);
-            widgets::checkbox("Rotate with View", &g_settings.radar_rotate);
-            widgets::checkbox("Range Rings", &g_settings.radar_rings);
-            widgets::checkbox("Player Names", &g_settings.radar_names);
-            if (g_settings.radar_names)
-                widgets::slider_float("Name Font", &g_settings.radar_names_font_size, 8, 20, "%.0f");
-            ImGui::ColorEdit4("Enemy##rade", g_settings.radar_enemy_color, ImGuiColorEditFlags_NoInputs);
-            ImGui::ColorEdit4("Team##radt", g_settings.radar_team_color, ImGuiColorEditFlags_NoInputs);
-            widgets::end_panel();
-        };
-
-        ImGui::BeginGroup();
-        panel_esp_theme();
-        ImGui::Dummy({0.f, layout::panel_gap});
-        panel_esp();
-        ImGui::Dummy({0.f, layout::panel_gap});
-        panel_opacity();
-        ImGui::Dummy({0.f, layout::panel_gap});
-        panel_chams();
-        ImGui::Dummy({0.f, layout::panel_gap});
-        panel_box();
-        ImGui::Dummy({0.f, layout::panel_gap});
-        panel_health();
-        ImGui::Dummy({0.f, layout::panel_gap});
-        panel_name();
-        ImGui::Dummy({0.f, layout::panel_gap});
-        panel_weapon();
-        ImGui::EndGroup();
-
-        ImGui::SameLine(0.f, layout::column_gap);
-
-        ImGui::BeginGroup();
-        panel_body();
-        ImGui::Dummy({0.f, layout::panel_gap});
-        panel_radar();
-        ImGui::EndGroup();
+        }
     }
 
-    // ── Misc ───────────────────────────────────────────────────────
+    void page_aimbot() {
+        ImGui::Columns(2, nullptr, false);
+        ImGui::SetCursorPos({ 15.f, 4.f });
 
-    void render_misc(float col_w) {
-        auto panel_spectators = [&]() {
-            int rows = 1 + (g_settings.draw_spectators ? 2 : 0);
-            if (!widgets::begin_panel("Spectator List", col_w, rows)) return;
-            widgets::checkbox("Show Spectators", &g_settings.draw_spectators);
-            if (g_settings.draw_spectators) {
-                widgets::slider_float("Position X", &g_settings.spec_x, -1, 3000, "%.0f");
-                widgets::slider_float("Position Y", &g_settings.spec_y, 0, 2000, "%.0f");
-                if (ImGui::Button("Auto##specauto", {-1.f, 26.f}))
-                    g_settings.spec_x = -1.f;
+        os::gradient_text("Aimbot");
+        os::put_switch("Enable", 10.f, ImGui::GetFrameHeight() * 1.7f, &g_settings.aimbot_enabled);
+        if (g_settings.aimbot_enabled) {
+            keybind_button("Hotkey", &g_settings.key_aimbot, &m_bind_waiting_aimbot);
+            os::put_slider_float("FOV", 10.f, &g_settings.aimbot_fov, 1.f, 360.f, "%.0f");
+            os::put_slider_float("Smoothness", 10.f, &g_settings.aimbot_smooth, 1.f, 20.f, "%.0f");
+
+            const char* bones[] = { "Head", "Neck", "Chest", "Pelvis" };
+            {
+                ImGui::SetCursorPosX(ImGui::GetCursorPosX() + 10.f);
+                ImGui::TextDisabled("Bone");
+                ImGui::SameLine();
+                os::align_right(160.f);
+                ImGui::SetNextItemWidth(160.f);
+                ImGui::Combo("###aim_bone", &g_settings.aimbot_bone, bones, 4);
             }
-            widgets::end_panel();
-        };
 
-        auto panel_crosshair = [&]() {
-            bool has_gap = g_settings.crosshair_shape <= 1 || g_settings.crosshair_shape == 4;
-            bool not_dot = g_settings.crosshair_shape != 3;
-            int rows = 1 + (g_settings.crosshair_enabled ? (5 + (has_gap ? 1 : 0) + (g_settings.crosshair_outline ? 2 : 0) + (not_dot && g_settings.crosshair_dot ? 1 : 0)) : 0);
-            if (!widgets::begin_panel("Crosshair", col_w, rows)) return;
-            widgets::checkbox("Enabled##xhair", &g_settings.crosshair_enabled);
-            if (g_settings.crosshair_enabled) {
-                static const char* shapes[] = {"Cross", "T-Shape", "Circle", "Dot", "Cross+Circle"};
-                widgets::combo("Shape", &g_settings.crosshair_shape, shapes, 5);
-                ImGui::ColorEdit4("Color##xcol", g_settings.crosshair_color, ImGuiColorEditFlags_NoInputs);
-                widgets::slider_float("Size", &g_settings.crosshair_size, 0.5f, 20.f, "%.1f");
-                widgets::slider_float("Thickness", &g_settings.crosshair_thickness, 0.5f, 5.f, "%.1f");
-                if (has_gap)
-                    widgets::slider_float("Gap", &g_settings.crosshair_gap, -10, 10, "%.1f");
-                widgets::checkbox("Outline##xol", &g_settings.crosshair_outline);
-                if (g_settings.crosshair_outline) {
-                    ImGui::ColorEdit4("OL Color##xolc", g_settings.crosshair_outline_color, ImGuiColorEditFlags_NoInputs);
-                    widgets::slider_float("OL Width", &g_settings.crosshair_outline_thickness, 1, 3, "%.0f");
-                }
-                if (not_dot) {
-                    widgets::checkbox("Center Dot##xdot", &g_settings.crosshair_dot);
-                    if (g_settings.crosshair_dot)
-                        widgets::slider_float("Dot Size", &g_settings.crosshair_dot_size, 1, 4, "%.0f");
+            os::put_switch("Team Check", 10.f, ImGui::GetFrameHeight() * 1.7f, &g_settings.aimbot_team_check);
+            os::put_switch("Draw FOV Circle", 10.f, ImGui::GetFrameHeight() * 1.7f, &g_settings.draw_aimbot_fov,
+                true, "###fovc", g_settings.aimbot_fov_color);
+        }
+
+        ImGui::NextColumn();
+        ImGui::SetCursorPosY(4.f);
+
+        os::gradient_text("Triggerbot");
+        os::put_switch("Enable", 5.f, ImGui::GetFrameHeight() * 1.7f, &g_settings.triggerbot_enabled);
+        if (g_settings.triggerbot_enabled) {
+            keybind_button("Hotkey", &g_settings.key_triggerbot, &m_bind_waiting_trigger);
+            os::put_switch("Always Active", 5.f, ImGui::GetFrameHeight() * 1.7f, &g_settings.triggerbot_always_on);
+            os::put_switch("Scoped Only", 5.f, ImGui::GetFrameHeight() * 1.7f, &g_settings.triggerbot_scoped_only);
+            os::put_slider_float("Delay (ms)", 5.f, &g_settings.triggerbot_delay, 0.f, 300.f, "%.0f");
+        }
+
+        ImGui::Columns(1);
+    }
+
+    void page_visuals() {
+        ImGui::Columns(2, nullptr, false);
+        ImGui::SetCursorPos({ 15.f, 4.f });
+
+        os::gradient_text("ESP");
+        os::put_switch("Enabled", 10.f, ImGui::GetFrameHeight() * 1.7f, &g_settings.esp_enabled);
+        if (g_settings.esp_enabled) {
+            os::put_switch("Draw Teammates", 10.f, ImGui::GetFrameHeight() * 1.7f, &g_settings.draw_teammates);
+            os::put_switch("Show Scoped", 10.f, ImGui::GetFrameHeight() * 1.7f, &g_settings.show_is_scoped);
+            os::put_switch("Show Flashed", 10.f, ImGui::GetFrameHeight() * 1.7f, &g_settings.show_flashed_esp);
+            os::put_switch("C4 ESP", 10.f, ImGui::GetFrameHeight() * 1.7f, &g_settings.c4_esp_enabled);
+            os::put_switch("Bomb Timer", 10.f, ImGui::GetFrameHeight() * 1.7f, &g_settings.show_bomb_timer);
+
+            os::put_switch("Box", 10.f, ImGui::GetFrameHeight() * 1.7f, &g_settings.draw_box,
+                true, "###box_col", g_settings.enemy_fill);
+            if (g_settings.draw_box) {
+                const char* box_styles[] = { "Corners", "Full", "Dashed" };
+                ImGui::SetCursorPosX(ImGui::GetCursorPosX() + 10.f);
+                ImGui::TextDisabled("Box Style");
+                ImGui::SameLine();
+                os::align_right(160.f);
+                ImGui::SetNextItemWidth(160.f);
+                ImGui::Combo("###box_style", &g_settings.box_style, box_styles, 3);
+            }
+
+            os::put_switch("Health Bar", 10.f, ImGui::GetFrameHeight() * 1.7f, &g_settings.draw_healthbar);
+            os::put_switch("Health Text", 10.f, ImGui::GetFrameHeight() * 1.7f, &g_settings.draw_health_text);
+            os::put_switch("Name", 10.f, ImGui::GetFrameHeight() * 1.7f, &g_settings.draw_name);
+            os::put_switch("Weapon", 10.f, ImGui::GetFrameHeight() * 1.7f, &g_settings.draw_weapon);
+
+            os::put_switch("Skeleton", 10.f, ImGui::GetFrameHeight() * 1.7f, &g_settings.chams_enabled);
+            if (g_settings.chams_enabled) {
+                const char* styles[] = { "Filled", "Wire", "Glow", "Skeleton" };
+                ImGui::SetCursorPosX(ImGui::GetCursorPosX() + 10.f);
+                ImGui::TextDisabled("Style");
+                ImGui::SameLine();
+                os::align_right(160.f);
+                ImGui::SetNextItemWidth(160.f);
+                ImGui::Combo("###chams_style", &g_settings.chams_style, styles, 4);
+                os::put_switch("Visibility Check", 10.f, ImGui::GetFrameHeight() * 1.7f, &g_settings.vis_check_skeleton,
+                    true, "###vis_c", g_settings.vis_color_visible);
+                if (g_settings.vis_check_skeleton) {
+                    os::put_color_edit("Occluded", "###occ_c", 10.f,
+                        ImGui::GetFrameHeight() * 1.7f, g_settings.vis_color_occluded);
                 }
             }
-            widgets::end_panel();
-        };
 
-        auto panel_nades = [&]() {
-            if (!widgets::begin_panel("Grenade Helper", col_w, 7)) return;
-            widgets::checkbox("Enabled##nades", &g_settings.grenade_helper_enabled);
-            widgets::combo("Filter", &m_filter_idx, nade_filter_items, IM_ARRAYSIZE(nade_filter_items));
+            os::put_switch("Distance Opacity", 10.f, ImGui::GetFrameHeight() * 1.7f, &g_settings.esp_opacity_drop);
+        }
+
+        ImGui::NextColumn();
+        ImGui::SetCursorPosY(4.f);
+
+        os::gradient_text("ESP Theme");
+        os::put_switch("Use Theme Color", 5.f, ImGui::GetFrameHeight() * 1.7f, &g_settings.esp_use_theme);
+        if (g_settings.esp_use_theme) {
+            os::put_color_edit("Theme", "###tc", 5.f, ImGui::GetFrameHeight() * 1.7f, g_settings.esp_theme_color);
+        } else {
+            os::put_color_edit("Enemy Fill", "###ef", 5.f, ImGui::GetFrameHeight() * 1.7f, g_settings.enemy_fill);
+            os::put_color_edit("Enemy Outline", "###eo", 5.f, ImGui::GetFrameHeight() * 1.7f, g_settings.enemy_outline);
+            os::put_color_edit("Enemy Glow", "###eg", 5.f, ImGui::GetFrameHeight() * 1.7f, g_settings.enemy_glow);
+            os::put_color_edit("Team Fill", "###tf", 5.f, ImGui::GetFrameHeight() * 1.7f, g_settings.team_fill);
+            os::put_color_edit("Team Outline", "###to", 5.f, ImGui::GetFrameHeight() * 1.7f, g_settings.team_outline);
+            os::put_color_edit("Team Glow", "###tg", 5.f, ImGui::GetFrameHeight() * 1.7f, g_settings.team_glow);
+        }
+
+        ImGui::NewLine();
+        os::gradient_text("Body Tuning");
+        os::put_slider_float("Body Width", 5.f, &g_settings.body_width_scale, 0.3f, 3.f, "%.2f");
+        os::put_slider_float("Head Radius", 5.f, &g_settings.head_radius, 1.f, 10.f, "%.1f");
+        os::put_slider_float("Depth Scale", 5.f, &g_settings.depth_scale, 100.f, 1500.f, "%.0f");
+        os::put_slider_float("Glow Outer", 5.f, &g_settings.glow_expand_outer, 0.f, 15.f, "%.1f");
+
+        ImGui::NewLine();
+        os::gradient_text("Radar");
+        os::put_switch("Show", 5.f, ImGui::GetFrameHeight() * 1.7f, &g_settings.draw_radar);
+        os::put_switch("Circle", 5.f, ImGui::GetFrameHeight() * 1.7f, &g_settings.radar_circle);
+        os::put_switch("Rotate", 5.f, ImGui::GetFrameHeight() * 1.7f, &g_settings.radar_rotate);
+        os::put_switch("Range Rings", 5.f, ImGui::GetFrameHeight() * 1.7f, &g_settings.radar_rings);
+        os::put_switch("Player Names", 5.f, ImGui::GetFrameHeight() * 1.7f, &g_settings.radar_names);
+        os::put_color_edit("Enemy", "###rade", 5.f, ImGui::GetFrameHeight() * 1.7f, g_settings.radar_enemy_color);
+        os::put_color_edit("Team", "###radt", 5.f, ImGui::GetFrameHeight() * 1.7f, g_settings.radar_team_color);
+        if (g_settings.radar_names)
+            os::put_slider_float("Name Font", 5.f, &g_settings.radar_names_font_size, 8.f, 20.f, "%.0f");
+
+        ImGui::Columns(1);
+    }
+
+    void page_misc() {
+        ImGui::Columns(2, nullptr, false);
+        ImGui::SetCursorPos({ 15.f, 4.f });
+
+        os::gradient_text("Misc");
+        os::put_switch("Spectator List", 10.f, ImGui::GetFrameHeight() * 1.7f, &g_settings.draw_spectators);
+        os::put_switch("Crosshair", 10.f, ImGui::GetFrameHeight() * 1.7f, &g_settings.crosshair_enabled,
+            true, "###xcol", g_settings.crosshair_color);
+        if (g_settings.crosshair_enabled) {
+            const char* shapes[] = { "Cross", "T-Shape", "Circle", "Dot", "Cross+Circle" };
+            ImGui::SetCursorPosX(ImGui::GetCursorPosX() + 10.f);
+            ImGui::TextDisabled("Shape");
+            ImGui::SameLine();
+            os::align_right(160.f);
+            ImGui::SetNextItemWidth(160.f);
+            ImGui::Combo("###xh_shape", &g_settings.crosshair_shape, shapes, 5);
+            os::put_slider_float("Size", 10.f, &g_settings.crosshair_size, 0.5f, 20.f, "%.1f");
+            os::put_slider_float("Thickness", 10.f, &g_settings.crosshair_thickness, 0.5f, 5.f, "%.1f");
+            if (g_settings.crosshair_shape <= 1 || g_settings.crosshair_shape == 4)
+                os::put_slider_float("Gap", 10.f, &g_settings.crosshair_gap, -10.f, 10.f, "%.1f");
+            os::put_switch("Outline", 10.f, ImGui::GetFrameHeight() * 1.7f, &g_settings.crosshair_outline);
+            if (g_settings.crosshair_shape != 3)
+                os::put_switch("Center Dot", 10.f, ImGui::GetFrameHeight() * 1.7f, &g_settings.crosshair_dot);
+        }
+
+        ImGui::NextColumn();
+        ImGui::SetCursorPosY(4.f);
+
+        os::gradient_text("Grenade Helper");
+        os::put_switch("Enabled", 5.f, ImGui::GetFrameHeight() * 1.7f, &g_settings.grenade_helper_enabled);
+        {
+            ImGui::SetCursorPosX(ImGui::GetCursorPosX() + 5.f);
+            ImGui::TextDisabled("Filter");
+            ImGui::SameLine();
+            os::align_right(160.f);
+            ImGui::SetNextItemWidth(160.f);
+            ImGui::Combo("###nade_filt", &m_filter_idx, nade_filter_items, IM_ARRAYSIZE(nade_filter_items));
             update_nade_filter();
-            ImGui::ColorEdit4("Circle##ncc", g_settings.grenade_circle_color, ImGuiColorEditFlags_NoInputs);
-            ImGui::ColorEdit4("Active Circle##nac", g_settings.grenade_circle_active_color, ImGuiColorEditFlags_NoInputs);
-            ImGui::ColorEdit4("Aim Line##nal", g_settings.grenade_aim_line_color, ImGuiColorEditFlags_NoInputs);
-            ImGui::ColorEdit4("Text##ntc", g_settings.grenade_text_color, ImGuiColorEditFlags_NoInputs);
-            widgets::slider_float("Circle Radius", &g_settings.grenade_circle_radius, 10, 150, "%.0f");
-            widgets::slider_float("Circle Thick.", &g_settings.grenade_circle_thickness, 0.5f, 4.f, "%.1f");
-            widgets::end_panel();
-        };
+        }
+        os::put_color_edit("Circle", "###ncc", 5.f, 30.f, g_settings.grenade_circle_color);
+        os::put_color_edit("Active Circle", "###nac", 5.f, 30.f, g_settings.grenade_circle_active_color);
+        os::put_color_edit("Aim Line", "###nal", 5.f, 30.f, g_settings.grenade_aim_line_color);
+        os::put_color_edit("Text", "###ntc", 5.f, 30.f, g_settings.grenade_text_color);
+        os::put_slider_float("Circle Radius", 5.f, &g_settings.grenade_circle_radius, 10.f, 150.f, "%.0f");
+        os::put_slider_float("Circle Thick.", 5.f, &g_settings.grenade_circle_thickness, 0.5f, 4.f, "%.1f");
 
-        ImGui::BeginGroup();
-        panel_spectators();
-        ImGui::Dummy({0.f, layout::panel_gap});
-        panel_crosshair();
-        ImGui::EndGroup();
-
-        ImGui::SameLine(0.f, layout::column_gap);
-
-        ImGui::BeginGroup();
-        panel_nades();
-        ImGui::EndGroup();
+        ImGui::Columns(1);
     }
 
     void update_nade_filter() {
@@ -446,93 +493,87 @@ private:
         g_settings.grenade_filter_flash   = (m_filter_idx == 0 || m_filter_idx == 4);
     }
 
-    // ── Settings ───────────────────────────────────────────────────
+    void page_config() {
+        ImGui::Columns(2, nullptr, false);
+        ImGui::SetCursorPos({ 15.f, 4.f });
 
-    void render_settings(float col_w) {
-        auto panel_general = [&]() {
-            if (!widgets::begin_panel("General", col_w, 4)) return;
-            widgets::checkbox("Master Switch", &g_settings.master_switch);
-            widgets::checkbox("Vsync", &g_settings.use_vsync);
-            widgets::slider_float("Target FPS", &g_settings.target_fps, 30, 144, "%.0f");
-            widgets::slider_float("Background Alpha", &g_settings.menu_bg_alpha, 0.3f, 1.f, "%.2f", true);
-            widgets::end_panel();
-        };
+        os::gradient_text("General");
+        os::put_switch("Master Switch", 10.f, ImGui::GetFrameHeight() * 1.7f, &g_settings.master_switch);
+        os::put_switch("Vsync", 10.f, ImGui::GetFrameHeight() * 1.7f, &g_settings.use_vsync);
+        os::put_slider_float("Target FPS", 10.f, &g_settings.target_fps, 30.f, 144.f, "%.0f");
+        os::put_slider_float("Background Alpha", 10.f, &g_settings.menu_bg_alpha, 0.3f, 1.f, "%.2f");
 
-        auto panel_keybinds = [&]() {
-            if (!widgets::begin_panel("Key Binds", col_w, 3)) return;
-            render_key_bind("Menu Toggle", g_settings.key_menu, bind_waiting_menu);
-            render_key_bind("Master Toggle", g_settings.key_master, bind_waiting_master);
-            render_key_bind("Exit", g_settings.key_exit, bind_waiting_exit, true);
-            widgets::end_panel();
-        };
+        ImGui::NewLine();
+        os::gradient_text("Key Binds");
+        keybind_button("Menu Toggle", &g_settings.key_menu, &m_bind_waiting_menu);
+        keybind_button("Master Toggle", &g_settings.key_master, &m_bind_waiting_master);
+        keybind_button("Exit", &g_settings.key_exit, &m_bind_waiting_exit);
 
-        auto panel_config = [&]() {
-            if (!widgets::begin_panel("Config", col_w, 1)) return;
-            if (ImGui::Button("Reset All Settings", {-1.f, 26.f})) {
-                reset_popup_open = true;
-            }
-            if (reset_popup_open) {
-                ImGui::OpenPopup("Reset?");
-                reset_popup_open = false;
-            }
-            if (ImGui::BeginPopupModal("Reset?", nullptr, ImGuiWindowFlags_AlwaysAutoResize)) {
-                ImFont* f = fonts::regular();
-                if (f) {
-                    ImGui::PushFont(f);
-                    ImGui::Text("Reset ALL settings to defaults?");
-                    ImGui::PopFont();
-                }
-                if (ImGui::Button("Yes", {100.f, 0.f})) {
-                    g_settings.reset();
-                    g_overlay.font_rebuild_needed = true;
-                    g_overlay.apply_menu_style();
-                    ImGui::CloseCurrentPopup();
-                }
-                ImGui::SameLine();
-                if (ImGui::Button("Cancel", {100.f, 0.f}))
-                    ImGui::CloseCurrentPopup();
-                ImGui::EndPopup();
-            }
-            widgets::end_panel();
-        };
+        ImGui::NextColumn();
+        ImGui::SetCursorPosY(4.f);
 
-        ImGui::BeginGroup();
-        panel_general();
-        ImGui::Dummy({0.f, layout::panel_gap});
-        panel_keybinds();
-        ImGui::EndGroup();
-
-        ImGui::SameLine(0.f, layout::column_gap);
-
-        ImGui::BeginGroup();
-        panel_config();
-        ImGui::EndGroup();
-    }
-
-    // ── Key bind helper ────────────────────────────────────────────
-
-    bool bind_waiting_menu = false;
-    bool bind_waiting_master = false;
-    bool bind_waiting_exit = false;
-
-    void render_key_bind(const char* label, int& key, bool& waiting, bool last_element = false) {
-        ImGui::Text("%s", label);
-        ImGui::SameLine(ImGui::GetContentRegionAvail().x - 120);
-
-        char btn[64];
-        if (waiting)
-            snprintf(btn, sizeof(btn), "[...]##%s", label);
-        else
-            snprintf(btn, sizeof(btn), "%s##%s", vk_name(key), label);
-
-        if (ImGui::Button(btn, {100.f, 22.f}))
-            waiting = true;
-
-        if (waiting) {
-            int pressed = scan_any_key(false);
-            if (pressed > 0)   { key = pressed; waiting = false; }
-            else if (pressed == -1) { waiting = false; }
+        os::gradient_text("Config");
+        {
+            const ImVec2 btn_avail = ImGui::GetContentRegionAvail();
+            ImGui::SetCursorPosX(ImGui::GetCursorPosX() + 5.f);
+            ImGui::PushStyleColor(ImGuiCol_Button, ImGui::GetColorU32(colors::WidgetBg));
+            ImGui::PushStyleColor(ImGuiCol_ButtonHovered, ImGui::GetColorU32(colors::WidgetHover));
+            ImGui::PushStyleColor(ImGuiCol_ButtonActive, ImGui::GetColorU32(colors::Accent));
+            if (ImGui::Button("Reset All Settings", { btn_avail.x - 10.f, 28.f }))
+                m_reset_popup_open = true;
+            ImGui::PopStyleColor(3);
         }
+        if (m_reset_popup_open) {
+            ImGui::OpenPopup("Reset?");
+            m_reset_popup_open = false;
+        }
+        if (ImGui::BeginPopupModal("Reset?", nullptr,
+            ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoTitleBar))
+        {
+            ImDrawList* m_dl = ImGui::GetWindowDrawList();
+            ImVec2 mp = ImGui::GetWindowPos();
+            ImVec2 ms = ImGui::GetWindowSize();
+
+            // Modal background gradient
+            fx::gradient_rect_v(m_dl, { mp, mp + ms },
+                colors::PanelBg, colors::Surface, 8.f);
+            // Accent top bar
+            m_dl->AddRectFilled(mp, { mp.x + ms.x, mp.y + 2.f },
+                ImGui::GetColorU32(colors::AccentDim));
+
+            ImFont* f = fonts::regular();
+            if (f) {
+                ImGui::SetCursorPosY(16.f);
+                ImGui::PushFont(f);
+                ImGui::SetCursorPosX((ms.x - ImGui::CalcTextSize("Reset ALL settings to defaults?").x) * 0.5f);
+                ImGui::TextDisabled("Reset ALL settings to defaults?");
+                ImGui::PopFont();
+            }
+
+            ImGui::Dummy({ 0.f, 4.f });
+            ImGui::SetCursorPosX((ms.x - 208.f) * 0.5f);
+
+            ImGui::PushStyleColor(ImGuiCol_Button, ImGui::GetColorU32(colors::WidgetBg));
+            ImGui::PushStyleColor(ImGuiCol_ButtonHovered, ImGui::GetColorU32(ImVec4(0.6f, 0.2f, 0.2f, 1.f)));
+            ImGui::PushStyleColor(ImGuiCol_ButtonActive, ImGui::GetColorU32(colors::Red));
+            if (ImGui::Button("Yes, Reset", { 100.f, 26.f })) {
+                g_settings.reset();
+                ImGui::CloseCurrentPopup();
+            }
+            ImGui::PopStyleColor(3);
+
+            ImGui::SameLine();
+            ImGui::PushStyleColor(ImGuiCol_Button, ImGui::GetColorU32(colors::WidgetBg));
+            ImGui::PushStyleColor(ImGuiCol_ButtonHovered, ImGui::GetColorU32(colors::WidgetHover));
+            ImGui::PushStyleColor(ImGuiCol_ButtonActive, ImGui::GetColorU32(colors::Accent));
+            if (ImGui::Button("Cancel", { 100.f, 26.f }))
+                ImGui::CloseCurrentPopup();
+            ImGui::PopStyleColor(3);
+
+            ImGui::EndPopup();
+        }
+
+        ImGui::Columns(1);
     }
 };
 
